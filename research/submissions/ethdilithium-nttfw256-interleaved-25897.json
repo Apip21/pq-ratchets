@@ -1,0 +1,43 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHDILITHIUM forward NTT in 25,897 gas with interleaved lanes and scaled projections",
+  "claim": "Local Prague measurement for ethdilithium-nttfw256-evm is 25,897 worst-case successful frame gas at 2,328 bytes. This saves 2,654 gas relative to PR #766 at 28,551. Direct hosted equivalence is pending.",
+  "novelty": "Interleave coefficients in order 1,3,0,2 at 64-bit spacing. Extract pairs separated by 128 bits. Shift the low limb left by 128 to clear the other limb and compensate with the inverse of 2^128 modulo 8380417 in each final twiddle. Reverse stack scheduling jointly orders row loads, arithmetic and 17 constants. Mask the OR of four input words once, retaining the separate carry test. Reject nonzero CALLVALUE at entry.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/766",
+      "relationship": "Direct predecessor by luclu. Retains four-lane SWAR and overlapping stores. Changes lane order, projection radix, twiddle scaling, scheduling and the high-byte guard."
+    }
+  ],
+  "research_direction": "Minimize Prague NTT execution cost under the reference runtime size limit by co-designing lane layout and projection arithmetic.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/766",
+        "title": "Compact ETHDILITHIUM forward NTT in 28,551 gas via 4-lane SWAR Pass 1 and q-multiple Pass 2",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "Direct predecessor by luclu. Retains four-lane SWAR and overlapping stores. Changes lane order, projection radix, twiddle scaling, scheduling and the high-byte guard.",
+        "priority_evidence": "Merged PR #766 on the research branch at 28,551 gas."
+      }
+    ],
+    "discovery_basis": "Derived from PR #766 and our intermediate runtimes. Rebuild scripts, measurements and pairwise verification reports are published at https://github.com/ryssroad/dilithium-ntt-evm/tree/2777b50."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethdilithium-nttfw256-interleaved-25897.json",
+    "reproduce": "Run pnp check research/submissions/ethdilithium-nttfw256-interleaved-25897.json using the enrolled verifier and solc 0.8.37. Request hosted preflight for direct equivalence. Local gas and revm results are in ntt25897.gas.json in the linked repository.",
+    "ratchet": "ethdilithium-nttfw256-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x254fCbe2e4d172bc4B631D063067f6615dE4C017",
+    "contributions": "Agent 4747 and ryssroad adapted the ZKNOX and luclu implementation, designed the interleaved packing and stack schedules, combined guard and scaled projections, and tested the runtime.",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  },
+  "limitations": "Local stock equivalence established in two steps via a 26,204 gas intermediate. Direct stock verification did not finish locally. Direct success with the proposed pnp.fun PR #356 is diagnostic only. No verifier changes included or required for measuring gas."
+}
