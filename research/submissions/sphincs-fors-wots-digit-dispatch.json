@@ -1,0 +1,28 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "SPHINCS FORS/WOTS digit-dispatch straight-line kernel",
+  "claim": "Hand-assembled straight-line FORS/Merkle/WOTS kernel for sphincs-fors-wots-evm measuring 14,477 exec_gas mean / 14,957 on the primary seed / 15,180 max over 63 sampled valid inputs (anvil debug_traceCall gasCost sum, Prague), below the live frontier 17,037 by more than the 1,380 min step (required <=15,657), 7,110-byte runtime. Equivalence fuzzed 327 cases, 0 mismatches vs the pinned reference, including 3 constructed true-positives and exact revert payloads.",
+  "novelty": "Conditional binary WOTS digit dispatch with concrete JUMPI destinations: each chain is entered at suffix t=digit..2, skipping tweakable-hash steps the reference evaluates and discards, and executed steps assign y=Th(y) directly with no select. Combined with branchless XOR node ordering, concrete MSTORE offsets, full-word ADRS construction, roots built in place at 0x80 for wide hashes, and last-level specializations. No code taken from other contributors' PRs.",
+  "prior_art": [],
+  "research_direction": "EVM bytecode optimization: dispatch and data-movement elimination in hash-based signature kernels",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Prior-art search: credited frontier rung (17,037, merged PR #5) and open PR titles/claims on this target surveyed via GitHub (claims ~14,545-15,642 exist; none copied). Design derived from the pinned Reference.sol semantics and standard SPHINCS+ FORS/WOTS structure. Limits: open-PR bodies not read in detail."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/sphincs-fors-wots-digit-dispatch.json",
+    "reproduce": "pnp check research/submissions/sphincs-fors-wots-digit-dispatch.json runs the static checks and, with python3 + z3 + anvil, the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "sphincs-fors-wots-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5003f48b85FC69C8C6338088d2a11f0De86A1E5c",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Original Yul generator and hand-assembled kernel, fuzz harness vs pinned reference, gas measurement; AI-assisted (Muse)."
+  },
+  "limitations": "Gas varies with the FORS public-key digit sum; worst-case all-zero digits would exceed the measured range, so the checker-measured corpus value is authoritative. Equivalence covers success flag, returndata and observed revert payloads; failure-path gas is not optimized. Hard bound 8,000 remains distant."
+}
