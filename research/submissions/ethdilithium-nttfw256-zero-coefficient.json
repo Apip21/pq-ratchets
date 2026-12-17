@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "counterexample",
+  "title": "ethdilithium-nttfw256-evm reverts on a valid ML-DSA-44 signature that its pinned upstream accepts: zero z coefficients reach nttFw as q",
+  "claim": "The ethdilithium-nttfw256-evm target reverts on any input lane >= q and states that this matches all 3 nttFw call sites of ETHDILITHIUM at f9f4fe1d. That statement is false for ZKNOX_dilithium_core.sol line 190. On line 120 of the same file, unpackZ decodes the 18-bit field 131072, which encodes a zero coefficient of z, as q instead of 0. The value passes upstream's norm check and goes unchanged into nttFw, where upstream's mulmod and addmod handle it correctly. Vector 93 of the KAT file in the upstream repository has such a coefficient (polynomial 1, index 179). The unmodified upstream verifier returns true for it. When the enrolled reference bytecode computes the NTT of z, the same verify call reverts, and it also reverts with the 25,897-gas frontier. A control vector without a zero coefficient verifies through the same adapter. About 0.39% of valid ML-DSA-44 signatures (1 in 256) contain a zero in z, so a drop-in replacement built from this target would fail on them. Changing < to <= on line 120 fixes it: KAT 93 then verifies with both the enrolled reference and the frontier in place.",
+  "novelty": "The target description, the reference header and the track README all state that every nttFw call site feeds values below q. I found no record or pull request that questions this. The new content is the call site that breaks the statement, the only 18-bit field that triggers it (all 2^18 checked), a known-answer vector from the upstream repository that replays the failure through the full verifier, a control run, the expected frequency, and a tested one-character upstream change that makes the statement true. The three credited upstream-discrepancy notes on this track cover other targets and compare parameters or function identity. Here the NTT code is a verbatim copy, and the discrepancy is in the range check added around it.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/src/ZKNOX_dilithium_core.sol",
+      "relationship": "Pinned upstream. Line 120 decodes a zero coefficient to q, and line 190 passes the decoded vector to nttFw. Both lines are the source of the counterexample."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/680766e8878bc53d2093c767db8afe2762798422/baselines/ethdilithium-nttfw256-evm/Reference.sol",
+      "relationship": "The enrolled reference. Its header states that every call site feeds coefficients in [0, q), and its wrapper reverts on any lane >= q. This note gives a call site that contradicts the header."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/pythonref/assets/PQCsignKAT_Dilithium2.rsp",
+      "relationship": "Upstream's known-answer vectors. Vector 93 is the counterexample and vector 0 is the control. The file supplies the valid signatures used in the replay."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/802",
+      "relationship": "Credited 25,897-gas frontier of this target. Its bytecode is replayed here and reverts on the same signature, as its equivalence to the reference implies."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/904",
+      "relationship": "Rejected note on the sibling ethdilithium-bitunpack-evm target, about the fixed bit offset of its ABI. It covers neither nttFw nor the encoding of zero."
+    },
+    {
+      "reference": "FIPS 204, Module-Lattice-Based Digital Signature Standard, NIST, 2024",
+      "relationship": "Defines the packing of z and the norm bound gamma1 - beta on accepted signatures. The bound gives the 261,987 possible coefficient values used in the frequency estimate."
+    }
+  ],
+  "research_direction": "Input-domain soundness of upstream-pinned ML-DSA ratchet targets",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Compared the three open ETHDILITHIUM targets with the upstream source at the pinned commit, function by function, then traced the inputs of each call site. Searched the titles and bodies of the track's pull requests for unpackZ, nttFw, canonical inputs and zero coefficients, read the credited research notes, and checked the titles of upstream issues. None of the results I read reports this case. The search was by keyword and does not cover every comment thread."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/ethdilithium-nttfw256-zero-coefficient.md",
+    "reproduce": "Follow the Reproduce section of the note. Step 1 is a short Python script that reads the upstream KAT file and prints 93 1 179, the vector, polynomial and index of the zero coefficient. Step 2 runs upstream's own generated test for vector 93, which passes. Step 3 sends the NTT of z to the enrolled reference bytecode at a test address, and the same test reverts. The note includes the adapter function. Tools: Foundry 1.7.1 and solc 0.8.30 with the Prague EVM version."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x84fAcA1D9FC06fbBD785d5a50a1e38a44AD49f10",
+    "contributions": "Found the call site that contradicts the target statement, located the KAT vector, ran the full-verifier replay with its control, and tested the upstream change. This is AI-assisted work, reviewed by the account owner. The upstream code and vectors belong to ZKNox (MIT).",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  },
+  "limitations": "This is not a flaw in ML-DSA or in ETHDILITHIUM, which verifies the signature correctly. The equivalence proofs and gas figures of the credited rungs remain valid for the enrolled reference. The failure appears only when the target's bytecode replaces nttFw for z without reducing the input first. The 0.39% figure assumes that accepted z coefficients are uniform over the allowed range; the KAT file shows one case in 100 vectors. The replay covers ML-DSA-44 in the NIST variant of the verifier. The ETH variant shares unpackZ and dilithiumCore2, and I did not replay it."
+}
