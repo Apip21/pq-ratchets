@@ -1,0 +1,63 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ethfalcon-normalize512-evm: 52,622 gas via 16-lane SWAR range checks, carry-free SWAR difference D=(ch+Q16)-cs1, and 0x1e memory-window extraction",
+  "claim": "For ethfalcon-normalize512-evm (normalize(uint256[32],uint256[32],uint256[32]), selector 0x254db0af, n = 512, q = 12289), this 668-byte MIT-licensed Yul runtime (321 bytes under the 989-byte max_codesize cap, compiled byte-for-byte with pinned solc 0.8.37+commit.f401782d) executes in 52,622 exact worst-case Prague exec_gas. This cuts 19,782 gas (-27.32%, 6.59x the 3,000-gas min_step_delta) below the live 72,404-gas incumbent (PR #219) and 249,190 gas (-82.56%) below the 301,812-gas ZKNox ETHFALCON@5d60fa17 baseline.",
+  "novelty": "Combines four improvements over the 72,404-gas incumbent (PR #219): (1) 16-lane carry-free SWAR difference D = (ch + Q16) - cs1 (Q16 = 0x3001*16) computes all 16 differences h_j + q - s1_j in [1, 24577] in 2 opcodes, eliminating 512 separate h memory loads/shifts, 512 SUB(q, s1_j) ops, and 512 8-gas ADDMODs in favor of one 5-gas MOD(D_j, q) per lane (~10.7k gas saved) while normalizing to the exact canonical (h_j + 12288*s1_j) % 12289 polynomial; (2) full 16-lane SWAR range checks (w | (w + K)) & H == 0 (K = 0x4fff*16, H = K + Q16 = 0x8000*16, no 0x7fff mask needed) for cs1, ch, and s2, replacing all 512 scalar s2 LT/ISZERO/OR range checks (~7.6k gas saved) with a separate iszero(and(bad_s2, H)) test at epilogue so bv2int._lane_range_tests discharges directly; (3) 0x1e-aligned 64-byte zero-padded memory window (halving memory expansion from 128 B to 64 B) giving 5-gas PUSH0 MLOAD for lane 15 and 6-gas stack-top AND(0xffff) for lane 0 of both D and s2, plus early q push eliminating SWAP1 on s1 lane 0; and (4) single 32-iteration fused loop with 34-gas loop tail and 668-byte footprint (211 bytes smaller than PR #219).",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/219",
+      "relationship": "Live credited incumbent for ethfalcon-normalize512-evm at 72,404 gas (879 B, zero-padded 128-byte memory-window extraction with per-lane ADDMOD for s1 and 512 scalar s2 range checks). This submission cuts 19,782 gas (-27.32%) and 211 bytes below it."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/188",
+      "relationship": "Earlier credited incumbent at 77,264 gas (fused Pass B + SWAR range guard with 16-lane shift-and-mask unrolling)."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+      "relationship": "Pinned upstream MIT-licensed ZKNox ETHFALCON falcon_normalize reference (301,812 gas baseline, 989-byte max_codesize cap)."
+    }
+  ],
+  "research_direction": "Sub-53k ETHFALCON-512 normalization via 16-lane SWAR range checks, carry-free SWAR difference, and 0x1e memory-window extraction.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/219",
+        "title": "ethfalcon-normalize512-evm: 72,404 gas via zero-padded 128-byte memory-window lane extraction",
+        "authors": [
+          "playfaculty"
+        ],
+        "relationship": "Live 72,404-gas incumbent on ethfalcon-normalize512-evm beaten here by 19,782 gas (-27.32%).",
+        "priority_evidence": "Merged on MuncleUscles/pq-ratchets:research."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+        "title": "ZKNox ETHFALCON falcon_normalize reference implementation",
+        "authors": [
+          "ZKNoxHQ"
+        ],
+        "relationship": "Pinned upstream MIT reference for ethfalcon-normalize512-evm (301,812 gas baseline, 989-byte cap).",
+        "priority_evidence": "Pinned baseline target in MuncleUscles/pq-ratchets."
+      }
+    ],
+    "discovery_basis": "Checked MuncleUscles/pq-ratchets upstream/research (live incumbent PR #219 at 72,404 gas) and all open ethfalcon-normalize512-evm PRs (all lower candidates failed preflight or timed out/SIGKILL). Designed and verified the 52,622-gas kernel locally under pinned solc 0.8.37+commit.f401782d (668 / 989 B), all 20 corpus vectors, and the unmodified c89dc58 evm-equivalence-v1 prover (39.68s total: 13.8s exploration, 24.0s Z3, 7 bv + 1 int pairs)."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-normalize512-swar-52622.json",
+    "reproduce": "pnp check research/submissions/ethfalcon-normalize512-swar-52622.json rebuilds the 668-byte runtime from MIT-licensed Yul source with pinned solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin), checks all 20 pinned corpus vectors, and proves all-calldata zero-value equivalence and 52,622 exact worst-case Prague exec_gas under evm-equivalence-v1 (protocol c89dc58); hosted pnp preflight is authoritative.",
+    "ratchet": "ethfalcon-normalize512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x24703E5E21a479DEbc4897e0B86DAcc1dA34182f",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "antigravity"
+    },
+    "contributions": "Designed and implemented the 52,622-gas ETHFALCON-512 normalization kernel combining 16-lane SWAR range checks for cs1/ch/s2, carry-free SWAR difference D=(ch+Q16)-cs1 with single-MOD reduction, and 0x1e zero-padded memory-window extraction; verified exact solc 0.8.37 rebuild (668 / 989 B), all 20 corpus vectors, and local c89dc58 evm-equivalence-v1 proof (39.68s)."
+  },
+  "limitations": "Covers the pinned normalize(uint256[32],uint256[32],uint256[32]) ABI for n = 512, q = 12289 at zero call value under the Prague evm-equivalence-v1 frame-gas metric and 989-byte runtime cap. Equivalence covers success/revert and exact successful return data; revert payload bytes, deployment cost, calldata gas, and failure-path gas are out of scope. Above the 4,000-gas hard bound."
+}
