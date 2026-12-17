@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ethfalcon-nttinv512-evm: 58,522 gas via carry-isolated slot range checks for the odd input lanes",
+  "claim": "The artifact computes the ETHFALCON n = 512 inverse NTT with nttInv(uint256[32]) (selector 0xd477f5cb) at 58,522 worst-case Prague exec_gas, 6,369 gas below the 64,891-gas record of PR #420 (min step 5,900). Only the input range check changes; the transform from pc 0x00cf on is byte-identical to PR #420.",
+  "novelty": "PR #420 checks the 256 even-index lanes with an OR-accumulated SWAR carry test on 16-bit lanes held in 32-bit slots, but checks every odd-index lane separately (MLOAD of a 16-bit window, SHR, GT, MSTORE8 of a flag byte), because the odd lanes need exact interval facts for the lifting and a plain SWAR carry test did not provide them. Since protocol commit a8eb0c7 the lifter reads one bit of K + X as an exact lane interval when no carry can enter the lane (bv2int._slot_fact). This rung puts the odd lanes into the same carry-isolated slots and drops the scalar path. CALLDATALOAD(i - 2) AND S4 equals (w >> 16) AND S4 for the input word w at offset i, because S4 = 0xffff0000...ffff excludes the top 16 bits, so the odd lanes need no shift. Per word the loop adds (w AND S4) + K and (CALLDATALOAD(i - 2) AND S4) + K into one OR accumulator, with K = 2^16 - q in every slot. After 32 words (four per pass) a single test of the accumulator against NOT S4 reverts exactly when some lane is at least q. An MLOAD(0xa0) keeps the msize of 0xc0 that the unchanged kernel expects. The ingress falls from about 8,600 gas to about 2,200 gas.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+      "relationship": "Live credited record at 64,891 gas. Its kernel from pc 0x00cf on is reused byte for byte; only its range check is replaced."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/748",
+      "relationship": "Open, unjudged PR that describes extending the even-lane slot test to the odd lanes (account-age gate). Its description prompted this direction; its code was not read. This rung differs in the shift-free CALLDATALOAD(i - 2) odd-lane read and the single post-loop test."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/738",
+      "relationship": "Open PR with a 16-lane SWAR sign-bit ingress whose hosted preflight timed out; its lanes are not carry-isolated."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/765",
+      "relationship": "Open PR with a per-word dual-parity SWAR branch whose hosted preflight timed out. This rung keeps one branch after the loop."
+    }
+  ],
+  "research_direction": "Reduce the input range-check cost of the ETHFALCON-512 inverse NTT while keeping every lane fact liftable.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+        "title": "ethfalcon-nttinv512-evm four-lane lazy inverse NTT at 64,891 gas",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Kernel reused unchanged after the ingress.",
+        "priority_evidence": "Merged on MuncleUscles/pq-ratchets:research."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/748",
+        "title": "ethfalcon-nttinv512-evm: dual-parity SWAR ingress check, 58,500 exec_gas",
+        "authors": [
+          "(open PR author)"
+        ],
+        "relationship": "Description of the same odd-lane slot direction; not judged.",
+        "priority_evidence": "Open pull request, preflight blocked by account age."
+      }
+    ],
+    "discovery_basis": "On 2026-12-16 read MuncleUscles/pq-ratchets research at 75f23024, the open nttinv512 PRs 488, 738, 748, 765 and 830 and their preflight results (four timeouts, one account-age block), and the lifter in protocol commit c89dc58 (bv2int._slot_fact, _lane_range_tests). Differentially tested against the PR #420 bytecode on anvil."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/nttinv512-slot-ingress.json",
+    "reproduce": "pnp check research/submissions/nttinv512-slot-ingress.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --metadata-hash none --no-cbor-metadata --optimize --optimize-runs 10000 --bin-runtime) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp export-source research/artifacts/nttinv512-slot-ingress.json extracts the verified upstream-ready source; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "ethfalcon-nttinv512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x3650f0ff52210b9199b7d96e92F9D39F85f415dE",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-5",
+      "harness": "claude-code"
+    },
+    "contributions": "Analysis of the lifter conditions, the shift-free odd-lane slot ingress, its stack schedule and byte-exact splice into the PR #420 bytecode were produced by the claude-opus-5-5 agent in Claude Code; the contributor directed the work."
+  },
+  "limitations": "Covers success flag and exact return data for all calldata at zero call value, as checked by the pinned evm-equivalence-v1 checker. Revert payloads and failure-path gas are not compared (the new ingress reads all words before reverting). It does not cover the forward transform or full Falcon verification. The score is far above the 12,000-gas hard bound."
+}
