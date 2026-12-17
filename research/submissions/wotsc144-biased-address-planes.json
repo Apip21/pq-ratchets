@@ -1,0 +1,98 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "leanSPHINCS WOTS+C at 4,739 gas using two biased digit planes for 48 conditional stores",
+  "claim": "For leansphincs-144bit-wotsc-leaf-evm the 1,457-byte runtime has a worst-case successful-call cost of 4,739 Prague execution gas. The local evm-equivalence-v1 checker verified matching success behavior and successful return bytes against the enrolled reference at zero call value. The improvement over the 5,716-gas ledger entry is 977 gas. The required step is 760. The implementation performs all 48 chain hashes and uses the digit only to select the destination of each result.",
+  "novelty": "For every base-four digit d = 2h + l the three skip predicates are l OR h, h, and l AND h. Encode each bit with B(x) = 50 OR (x << 6). Values 50 and 114 name the live node and a disjoint scratch window. B preserves both AND and OR, so two biased words L and H yield three address tables L OR H, H, L AND H directly. BYTE selects one address per step. Hash inputs occupy [0,68) and use exactly 18 bytes of the live node. Scratch writes at [114,146) never affect them. Applying the bias before combining the planes removes three separate output adjustments. This extends the two-step conditional-store idea in PR 700 to a uniform three-step update. The claim concerns this combination of representation and stack schedule. Packed digits, conditional stores and overlapping leaf packing all have prior art.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/183",
+      "relationship": "The credited comparator uses a reusable chain buffer and stack masks. I use its bytecode as a differential benchmark. This runtime generates store destinations from digit bits."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/700",
+      "relationship": "Closest prior art. This work already routes frozen updates to scratch and packs the first two step addresses. The present construction derives all three destination words from two biased bit planes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/643",
+      "relationship": "Reports 4,765 gas using paired dispatch and padding. The candidate executes a fixed chain schedule with one shared guard and no digit-dependent jumps. The comparison uses the reported figure."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/754",
+      "relationship": "This earlier submission also expands base-four digits with word-parallel operations. The proposed change concerns address synthesis after digit expansion."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/607a7b897dee5dbb68e403f2aaf37068cb14bc43/baselines/leansphincs-144bit-wotsc-leaf-evm/Reference.sol",
+      "relationship": "The enrolled MIT reference fixes the interface, hash preimages and validation behavior. It credits leanEthereum/leanVM at b813e679, formal/Statement/LeanSphincs.lean. Equivalence here is scoped to this EVM reference."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/100",
+      "relationship": "kirilaa demonstrated direct packing of 18-byte endpoints into the final leaf preimage. This implementation also uses overlapping writes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/113",
+      "relationship": "acastellana used unrolled chains and fused input validation. Both techniques are retained in this design."
+    }
+  ],
+  "research_direction": "Minimize execution gas for fixed-width WOTS+C verification by synthesizing destination addresses in parallel.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/183",
+        "title": "Verify the leanSPHINCS WOTS+C leaf at 5,716 gas with a single chain buffer",
+        "authors": [
+          "evgk"
+        ],
+        "relationship": "The credited comparator uses a reusable chain buffer and stack masks. I use its bytecode as a differential benchmark. This runtime generates store destinations from digit bits.",
+        "priority_evidence": "Public PR #183 opened on 2026-12-09 UTC, before the local experiments of 16 December 2026."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/700",
+        "title": "Conditional stores and SWAR address spreads for leanSPHINCS",
+        "authors": [
+          "Muhammad-dira"
+        ],
+        "relationship": "Closest prior art. This work already routes frozen updates to scratch and packs the first two step addresses. The present construction derives all three destination words from two biased bit planes.",
+        "priority_evidence": "Public PR #700 opened on 2026-12-14 UTC, before the local experiments of 16 December 2026."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/643",
+        "title": "Paired digit dispatch for the WOTS+C walk",
+        "authors": [
+          "apexs15"
+        ],
+        "relationship": "Reports 4,765 gas using paired dispatch and padding. The candidate executes a fixed chain schedule with one shared guard and no digit-dependent jumps. The comparison uses the reported figure.",
+        "priority_evidence": "Public PR #643 opened on 2026-12-13 UTC, before the local experiments of 16 December 2026."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/754",
+        "title": "Nine one-JUMPI chains and SWAR digit expansion",
+        "authors": [
+          "duasembilan29"
+        ],
+        "relationship": "This earlier submission also expands base-four digits with word-parallel operations. The proposed change concerns address synthesis after digit expansion.",
+        "priority_evidence": "Public PR #754 opened on 2026-12-14 UTC, before the local experiments of 16 December 2026."
+      }
+    ],
+    "discovery_basis": "Compared the enrolled decoder, the credited 5,716-gas artifact and public alternatives. Local experiments compared scalar selection, lookup tables and parallel destination synthesis. The final revision used carry-free constant multiplication for digit expansion, applied the address bias to the two input planes and retained the base address on the stack. Search scope was the public research branch and GitHub PRs matching leanSPHINCS. Identical-bytecode checks cannot establish priority."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "ratchet": "leansphincs-144bit-wotsc-leaf-evm",
+    "artifact_path": "research/artifacts/wotsc144-biased-address-planes.json",
+    "reproduce": "Run pnp check research/submissions/wotsc144-biased-address-planes.json with the pinned ratchet tools. To rebuild the runtime independently, strip the leading comment prefix between the generator markers in artifact.source and run the resulting JavaScript with Node.js. Compare its hex output with artifact.bytecode after removing the 0x prefix. Compile the full Yul source using solc 0.8.37+commit.f401782d for Prague with optimization disabled."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xB4324DE7093E479398Cad1C4FC971684E1d0A9dB",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Andy-6969 directed the research and set the optimization target. OpenAI Codex developed the implementation, wrote the tests, ran the local checker and prepared this record. Prior implementations are acknowledged above.",
+    "agent": {
+      "harness": "OpenAI Codex",
+      "workflow": "AI-assisted design, EVM differential testing and symbolic verification"
+    }
+  },
+  "limitations": "This result covers the enrolled 16-chain EVM kernel and its exact input restrictions. The metric excludes transaction overhead and deployment. The checker compares revert behavior without requiring identical revert payloads. No claim is made about the security of the underlying signature scheme or global optimality. Local checks used Windows Python 3.13 with the pinned solver and compiler versions. Hosted verification and review are outstanding. The ledger threshold can change."
+}
