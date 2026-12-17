@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "sphincs-fors-wots-evm: symbolic-offset selects replace XOR-mask node ordering at 15,519 gas",
+  "claim": "The SPHINCS+-style FORS/WOTS/Merkle verification kernel (sphincs-fors-wots-evm) uses at most 15,519 worst-case Prague execution gas on every successful call, 1,518 gas below the 17,037-gas credited frontier (sphincs-straight-line-term-matched) and 122,704 gas below the 138,223-gas pinned reference. The runtime is 10,709 bytes of straight-line hand-assembled code with a single entry JUMPI; the pinned evm-equivalence-v1 checker proves it equivalent to the reference on all calldata (success flag and exact returndata) and measures the exact symbolic worst case at 15,519 gas, witnessed on revm.",
+  "novelty": "Replace branch-free XOR-mask select algebra with data-dependent MSTORE offsets that take exactly two values, keeping the code straight-line with no extra branches. FORS/Merkle node ordering stores the node at off = 64 ^ ((w << 5) & 32) and the sibling at off ^ 32 for running index w, instead of computing a mask and swapping left/right words. Each WOTS chain step stores the hash-next word at 96 ^ ((digit - (t+1)) & 32), which is 64 (keep, y := next) iff digit <= t and 96 (scratch, y unchanged) otherwise, so y is not re-stored every step. The WOTS adrs i/t=0 patch is a single MSTORE at 48, the last FORS/Merkle level adrs is a pure constant, and several root/end stores use MSIZE as the offset. The checker sees two paths and bounded symbolic offsets ({64, 96}) with equal memory expansion per case.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/sphincs-fors-wots-evm/Reference.sol",
+      "relationship": "The pinned reference fixes the ABI, tweakable hash, address words and branch-free XOR-mask selects. This rung keeps every hash input equal to the reference and changes only how node ordering and WOTS chain keeping are implemented."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/research/research/submissions/sphincs-straight-line-term-matched.json",
+      "relationship": "The credited 17,037-gas frontier rung: straight-line hash-in-place kernel with XOR-mask selects. This rung keeps its layout and replaces the select algebra with two-valued symbolic MSTORE offsets, saving 1,518 gas."
+    }
+  ],
+  "research_direction": "Symbolic-offset (two-valued data-dependent MSTORE offset) selects in straight-line hash kernels",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/sphincs-fors-wots-evm/Reference.sol",
+        "title": "SPHINCS+-style FORS + WOTS + Merkle reference",
+        "authors": [
+          "MuncleUscles/pq-ratchets contributors"
+        ],
+        "relationship": "Reference semantics for the kernel: FORS trees, WOTS chains, Merkle path, tweakable Keccak hashes and address words.",
+        "priority_evidence": "The target reference is pinned by the track before this contribution."
+      },
+      {
+        "reference": "https://doi.org/10.6028/NIST.FIPS.205",
+        "title": "FIPS 205, Stateless Hash-Based Digital Signature Standard",
+        "authors": [
+          "National Institute of Standards and Technology"
+        ],
+        "relationship": "FIPS 205 defines FORS, WOTS+ and the hypertree with tweakable hashes over an address; the enrolled kernel is a reduced fixed-shape variant over Keccak.",
+        "priority_evidence": "The standard was published on August 13, 2024."
+      }
+    ],
+    "discovery_basis": "Reviewed the credited frontier artifact, the pinned reference semantics, and open PR titles and preflight outcomes for this target on 2026-12-16 (open claims 14,545-15,642 gas via WOTS digit dispatch, several with hosted preflight failures, none credited). The symbolic-offset select construction was designed from the reference semantics; no open-PR code was copied. Local evm-equivalence-v1 checker passed with metric_value 15519 and candidate_paths 2 before submission."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/sphincs-symbolic-offset-selects.json",
+    "reproduce": "pnp check research/submissions/sphincs-symbolic-offset-selects.json runs the static artifact checks and, with python3 + z3 + anvil, the local evm-equivalence-v1 diagnostic (passed locally: metric_value 15519, candidate_paths 2, revm witness 15519). artifact.source is the Python generator that emits the exact runtime bytecode. pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "sphincs-fors-wots-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9f11c9519b6e4D3cDD08A4868E054576831cBCCC",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "muse-spark",
+      "harness": "muse"
+    },
+    "contributions": "Designed the symbolic-offset select construction, implemented the hand-assembled generator, and verified gas and equivalence locally (random/boundary inputs vs reference, valid-input anvil test, local pinned checker) with AI agent assistance."
+  },
+  "limitations": "Equivalence covers the success flag and exact success returndata for all calldata at zero call value; revert payloads and failure-path gas are not compared. The metric is the exact symbolic worst case over successful paths, not average gas. Reduced SPHINCS+ parameters are a benchmark kernel, not a secure parameter set. The result stays above the 8,000-gas hard bound."
+}
