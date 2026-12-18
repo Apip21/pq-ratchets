@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHDILITHIUM inverse NTT at 30,283 gas with isolated range checks and split-lane projection",
+  "claim": "The attached Yul runtime implements ethdilithium-nttinv256-evm in 2,397 bytes. The pinned evm-equivalence-v1 checker locally verified 30,283 worst successful execution gas against 281,604 for the reference. The credited #673 result is 33,087. The saving of 2,804 gas is 8.47% of that record and clears the 2,800 step by four gas. The result concerns the enrolled nttInv(uint256[32]) function at zero call value.",
+  "novelty": "This extends VannnX's packed tiles and segment schedule. Transpose each raw 32-bit input into a 64-bit slot. Adding 2^32 - q in a separate check sets bit 32 exactly when x >= q. These checks keep the arithmetic inputs unbiased and eliminate the tile correction. A multiple of q near 0.4 times 2^64 keeps signed intermediates inside each lane. Assemble the low halves on the stack and use overlapping scratch reads only for the upper halves. This keeps the low bytes of packed sums together for the checker's integer reasoning. Move a common minus sign between the first and last weights so one MULMOD becomes MOD. Reorder the B and D reads to remove two swaps per frame and return the first strip in place. In local experiments the guard, offset and projection together made the full proof tractable. The scheduling changes brought that design under the required gas ceiling. The contribution is this combination. VannnX reported lower gas in #865 and #872.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+      "relationship": "VannnX supplied the primary MIT implementation. This adaptation keeps the parallel tiles and much of the terminal schedule. The 30,245-gas claim timed out in hosted preflight."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/877",
+      "relationship": "VannnX supplied the direct tile dispatch. The 30,286-gas variant also timed out in hosted preflight. I compared its arithmetic and mask schedule locally."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/865",
+      "relationship": "VannnX reported 30,248 gas with an earlier 16-lane segment and mask reuse. This was a local comparison. Hosted preflight timed out."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/673",
+      "relationship": "banse introduced the credited 33,087-gas implementation with q-multiple packing and one offset per column. I replayed it as a benchmark and used it for differential comparison. Its packing approach is inherited through #872."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/311",
+      "relationship": "Lord-Bogdanoff's 35,999-gas implementation precedes #673. It used inverse tiles, paired sums and differences, a compact guard and scaled projection."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/src/ZKNOX_NTT_dilithium.sol",
+      "relationship": "ZKNoxHQ provided the MIT transform, twiddle factors, inverse scaling and the compact polynomial layout used by the enrolled reference. The artifact preserves the source header. The accompanying MIT notice comes from https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/LICENSE."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/305",
+      "relationship": "luclu's earlier 43,446-gas two-pass transform is the comparison cited by #311. It supplies historical context for the packed inverse transform."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/288",
+      "relationship": "Lord-Bogdanoff's earlier 48,815-gas two-lane radix-16 inverse is cited in #673. It is an earlier comparison in the same lineage."
+    }
+  ],
+  "research_direction": "Reduce the EVM cost of inverse NTT while preserving explicit input bounds and tractable exact polynomial verification.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+        "title": "30,245 gas via mask16 m3p4 segment schedule and tiled entry mask",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Derived the implementation directly from its MIT Yul runtime. Reused the tile merge, segment operations and frame construction. Reworked range validation, arithmetic order, the common offset, the half-word transpose, frame weights, paired reductions and return layout.",
+        "priority_evidence": "PR opened December 16, 2026. Compared the artifact at efe692f4bd206de294d230947e6ecda90b09d3e7."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/877",
+        "title": "30,286 gas via transparent mask segment and alternating mask fetch",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Used its direct tile dispatch and its early arithmetic as the starting point for separating the raw and biased input paths.",
+        "priority_evidence": "PR opened December 16, 2026. Compared the artifact at 6cb1d5a6b0b90e8d004150b1c481ddf71303f313."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/865",
+        "title": "30,248 gas via mask16 m3p4 segment schedule and derived guard mask",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Reviewed the mask and register layout that preceded #872 and isolated the remaining solver work on a sample of the same output lanes.",
+        "priority_evidence": "PR opened December 16, 2026. Compared the artifact at 67857308e460640d5ad9a32cbde7a2ed3ffdfc8a."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/673",
+        "title": "Inverse NTT in 33,087 gas with q-multiple packing and one offset per column",
+        "authors": [
+          "banse"
+        ],
+        "relationship": "Studied the successful integer proof and q-multiple offset technique. Reproduced the credited record with the pinned checker.",
+        "priority_evidence": "Credited ledger record pr-673-4333da315983-42a6ad18c887."
+      }
+    ],
+    "discovery_basis": "Reviewed public PR bodies, source patches, hosted verdicts, the enrolled reference, the credited implementation and the pinned checker. Compared selected output lanes before checking all 32 output words. Used interval diagnostics, local stack scheduling and full equivalence checks. A timeout leaves equivalence unresolved. Our explanation of solver cost is based on local experiments. The search was limited to this implementation family."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/dilinv-split-lanes.json",
+    "reproduce": "Run pnp check research/submissions/dilinv-split-lanes.json using the pinned evm-equivalence-v1 checker for ethdilithium-nttinv256-evm. Compile the MIT Yul source with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, optimizer off. Check the exact bytes and replay the 281,604 and 30,283 gas witnesses with Anvil 1.7.1.",
+    "ratchet": "ethdilithium-nttinv256-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x546F1D74F33b83B54EF5D2CB6220F35105B1B8F5",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "Codex",
+      "workflow": "EVM scheduling, differential tests and pinned local symbolic verification"
+    },
+    "contributions": "Codex extended VannnX's MIT implementation (#872, #877) with isolated range checks, a revised offset, a split projection and a new reduction and return schedule. Codex tested and verified this combination locally. Prior material retains its notices, including Copyright (C) 2026 - ZKNOX. The upstream notice for the accompanying source follows.\n\nMIT License\n\nCopyright (c) 2025 ZKNoxHQ\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
+  },
+  "limitations": "The local proof covers the enrolled zero-value call domain, success or revert and exact successful return data. It excludes reverted gas, revert payloads, transaction overhead and deployment. The 2,397-byte runtime has no spare capacity. No full signature verification or protocol security claim is made. Hosted preflight and final credit remain unconfirmed."
+}
