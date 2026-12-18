@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Validity-gated SWAR centering + square-sum identity for ethfalcon-normalize512-evm",
+  "claim": "The artifact reaches 48,749 exec_gas on ethfalcon-normalize512-evm (local anvil debug_traceCall gasCost sum, constant on the full path; pinned evm-equivalence-v1 checker measures the exact worst case), below the 52,622 live frontier by more than the 3,000 minimum step (required <=49,622), at 716 bytes runtime (cap 989). Technique: phase 1 centers all 16 lanes of each compact word in parallel in native 16-bit slots (guard-bit threshold compares, mul-free conditional-subtract masks sub(shl(15,k),k) AND q-pattern, carry-based bad-lane detection plus scalar lane-15 check) and stores the centered words to memory; out-of-range s1/hashed lanes revert and out-of-range s2 lanes return false before any norm work, so the norm phase only runs on fully valid lanes. Phase 2 evaluates sum (x-6144)^2 via the identity x^2 - 12288x + 6144^2: unrolled scalar squares of centered lane values, SWAR horizontal lane sums, one final correction. Earlier candidates (convolution 46,618; branchless scalar squares 48,916; mul-free single-phase 46,162) repeatedly exceeded hosted checker memory (SIGKILL); this revision gates the norm behind validity checks and removes every packed-lane multiplication to lighten the symbolic proof.",
+  "novelty": "Compared with the reference (scalar expansion to 512 coefficients plus per-lane norm loop) and the credited frontier rung, this rung centers 16 lanes at a time in native 16-bit slots with guard-bit threshold compares that never carry across lanes, detects out-of-range lanes from addition carries, applies conditional subtracts with mul-free masks, and evaluates the norm via a square-sum identity with SWAR horizontal lane sums.",
+  "prior_art": [],
+  "research_direction": "SWAR lane-parallel EVM kernels for post-quantum signature verification",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Checked the live frontier on the research branch (52,622, merged PR #855) and scanned open PR titles for this target (many competing rungs with unverified lower claims). The guard-bit centering, carry-based range check and scalar-square accumulation were derived for this submission; an earlier own convolution candidate on this PR was replaced after repeated hosted-checker SIGKILL verdicts."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-normalize512-swar-tprime.json",
+    "reproduce": "pnp check research/submissions/ethfalcon-normalize512-swar-tprime.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague, optimizer off) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker. Locally fuzzed against an independent Python oracle on anvil: 506 cases, 0 mismatches, including exact norm boundary, invalid lanes at positions 0/14/15/16/511, value/short-calldata/wrong-selector reverts and extra calldata.",
+    "ratchet": "ethfalcon-normalize512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5003f48b85FC69C8C6338088d2a11f0De86A1E5c",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "muse-spark",
+      "harness": "muse"
+    },
+    "contributions": "Designed the 16-lane SWAR centering algorithm, wrote the Yul artifact, fuzz-tested equivalence against an independent Python oracle on anvil (including exact norm-boundary and invalid-lane cases), and prepared this submission with an AI coding agent (Muse Spark via Muse)."
+  },
+  "limitations": "Equivalence covers success flag and exact success returndata; revert payloads and failure-path gas are not compared. The metric is worst-case successful-path frame gas; this rung is far above the 4,000 hard bound, so further rungs remain possible."
+}
