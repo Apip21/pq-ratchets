@@ -1,0 +1,101 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Keccak-f[1600] at 20,622 gas by deferring iota into two theta correction windows",
+  "claim": "The full 24-round Keccak-f[1600] helper executes in exactly 20,622 gas on Prague for the enrolled clean 800-byte input. The straight-line code has one path and returns the 25 zero-extended lanes in ABI order. This saves 422 gas over the 21,044 of #652, clearing the required step of 410 by 12, and 20,326 gas from the 40,948 baseline. Local evm-staged-keccak-v1 rebuilt 22,512 bytes from the Python source, proved entry, all 24 one-round stages and exit, and measured 20,622 on each of 16 revm inputs.",
+  "novelty": "I defer iota across 22 cuts. Round zero leaves complemented words. For rounds 1 through 22 the rotated constant r is always even, so the next cut can represent lane 0 with xor=r. This affects that lane and the two column corrections D1 and D4. In the dense theta window the high 63 bits of the SHR 63 operand are zero. Toggling its OR mask there incorporates r into D1 at no extra instruction cost. In the second window one XOR folds in the inversion, rol1(r) for D4, and r in the copy of D0 used with lane 0. G takes the unmodified prefix before that last adjustment. The overlapping loads for the other words end before the modified low slot. The last round materializes iota in its output projection.\n\nA reverse stack search matches this correction schedule to the rho scatter and a chi with two explicit NOTs. The partial row G carries only the two required lanes. Its companion F retains four for parity. A shifted fold puts three accesses to the second correction word at CALLDATASIZE. The final chi wraps the fifth row to the left and writes the output at byte 88, keeping the memory high-water mark at 896 bytes. Eight constants use PC after selecting PUSH widths.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/652",
+      "relationship": "Direct source of the generator, entry pairs, shared rho products, correction windows and stage format. I changed the theta fold, chi schedule, representation between rounds, scratch locations, immediate widths and final projection."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/615",
+      "relationship": "The four main rows still use stride-two diagonal packing and four rho stores still serve two lanes apiece. The wrapped fifth row and word order differ."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/524",
+      "relationship": "The overlap and early-load technique reached this implementation through #652. The final chi here wraps to the left before writing the ABI."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/322",
+      "relationship": "The generator inherits the packed stage and scatter approach through #652. The two noncanonical cut representations and the deferred constants are changes in this submission."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/204",
+      "relationship": "Introduced the earlier seven-word packed layout cited by #652."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/213",
+      "relationship": "The sparse multiplication trick for two lanes is inherited through the earlier generators."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/241",
+      "relationship": "The rotating coordinate system and direct diagonal unpacking build on this earlier work and the shared fifth-row loads cited in #273."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/012e08074e8c1a2b79b046ac8eac740122ec3a73/test/f1600_zknox.hex",
+      "relationship": "The upstream ETHFALCON helper fixes the ABI and the 40,948 gas baseline."
+    }
+  ],
+  "research_direction": "Eliminate round-boundary operations by carrying the rotated iota constant into a packed theta and chi schedule",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/652",
+        "title": "Keccak-f[1600] at 21,044 gas by joining theta corrections and reusing both shared windows on the stack",
+        "authors": [
+          "banse",
+          "Codex"
+        ],
+        "relationship": "Direct source of the generator, entry pairs, shared rho products, correction windows and stage format. I changed the theta fold, chi schedule, representation between rounds, scratch locations, immediate widths and final projection.",
+        "priority_evidence": "The credited predecessor is pr-652-87716a6de929-6bd6a4f24ec1 at 21,044 gas."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/615",
+        "title": "Stride-two diagonals and four shared rho stores for Keccak-f[1600]",
+        "authors": [
+          "Th0rgal",
+          "Codex"
+        ],
+        "relationship": "The four main rows still use stride-two diagonal packing and four rho stores still serve two lanes apiece. The wrapped fifth row and word order differ.",
+        "priority_evidence": "PR #615 preceded #652 at 21,460 gas."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/524",
+        "title": "Overlapping rho writes and early chi inputs in Keccak-f[1600]",
+        "authors": [
+          "banse"
+        ],
+        "relationship": "The overlap and early-load technique reached this implementation through #652. The final chi here wraps to the left before writing the ABI.",
+        "priority_evidence": "PR #524 is credited in the generator and provenance of #652."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/322",
+        "title": "Alternating packed rows and interleaved rho scatter for Keccak-f[1600]",
+        "authors": [
+          "MuncleUscles (Edgars)",
+          "Codex"
+        ],
+        "relationship": "The generator inherits the packed stage and scatter approach through #652. The two noncanonical cut representations and the deferred constants are changes in this submission.",
+        "priority_evidence": "PR #322 is cited by #652 for the original packed construction."
+      }
+    ],
+    "discovery_basis": "Started from the public #652 artifact. A Codex swarm explored layouts, reverse stack schedules, complement choices, delayed constants, memory overlap and ABI projection. The final schedule was selected by execution cost and checked against the pinned reference. Local differential testing covered all 1,600 single-bit inputs, four edge cases and 512 deterministic random inputs. This was a bounded search over implementations and makes no optimality or general priority claim."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/keccak-f1600-deferred-iota.json",
+    "reproduce": "Run pnp check research/submissions/keccak-f1600-deferred-iota.json with the pinned tools and the staged checker prerequisites. Extract the Python generator with pnp export-source research/artifacts/keccak-f1600-deferred-iota.json. The generator prints the runtime hex under python3 -I -B. Run pnp preflight PR_NUMBER --wait for the isolated build, symbolic equivalence checks and Prague gas measurement on these exact bytes.",
+    "ratchet": "keccak-f1600-24r-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x8d594416821aca329a18C9C9a25f8B1DE6f3e297",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "evgk directed this work. OpenAI Codex and its parallel agents designed and tested the deferred iota, corrected the two parity windows, scheduled stack and memory operations and prepared this submission. The code extends the credited #652 generator by banse and its cited predecessors."
+  },
+  "limitations": "This score covers the enrolled 800-byte clean-lane STATICCALL and exact 800-byte result. It excludes invalid encodings, other lengths, deployment, call overhead and caller-side copying. The longer runtime trades code size for execution gas. This is the permutation only. It makes no claim about a full sponge or signature system. Local verification is diagnostic. The hosted run and ledger determine acceptance against the frontier current at review."
+}
