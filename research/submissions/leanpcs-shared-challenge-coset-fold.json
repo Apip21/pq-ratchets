@@ -1,0 +1,101 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "leanpcs-gf128-mulfield-coset8-evm: 5,169 gas via shared-challenge paired multipliers, unpacked round handoff, and inline shared-R2 final fold",
+  "claim": "The 2,041-byte Prague runtime for leanpcs-gf128-mulfield-coset8-evm computes foldCoset8(uint256[8],uint256[3],uint256) (selector 0xebfa1a74) in 5,169 worst-case successful execution gas under the pinned evm-equivalence-v1 checker (2,041 <= 2,048 B codesize cap, MIT SPDX, exact solc 0.8.37 rebuild). For direction='minimize', the policy enforces hard_bound = 3,000 as the minimum lower floor (metric_value >= 3,000) and requires at least min_step_delta = 1,600 gas reduction below the live frontier: 5,169 gas satisfies 3,000 <= 5,169 and saves 6,571 gas (-55.97%, 4.11x min_step_delta) vs credited #244 (11,740 gas), 1,787 gas (> 1,600 full step) vs open #879 (6,956 gas), and 137 gas vs our closed uncredited earlier attempt #958 (5,306 gas).",
+  "novelty": "Combines six structural optimizations over the paired 15-by-16 digit-plane GF(2^128) fold while staying within 2,041 / 2,048 runtime bytes and keeping the Z3 GF(2) symbolic fold AST minimal (31,433 nodes, proving in ~64s): (1) Shared-scalar Round 0 pair multiplier (@mul_pair_s) computing both r0*(e0,e4) and r0*(e2,e6) across the three Karatsuba calls while splitting each r0 scalar plane only once (3 fewer scalar decompositions), falling directly through into @mul_s_consume; (2) Direct call-site scalar splitting into @mul_s_consume for all three Round 1 products (eliminating a dispatch helper, three internal JUMPs, and three SWAP4 reorders) plus direct 4-DUP stack splitting at all four sites where r0, r0_hi, r1, or r1_hi are already live on stack; (3) Unpacked unmasked (q_lo, q_hi) handoff from Round 0 into Round 1, eliminating two final M64_2 masks plus 64-bit pack/unpack shifts, together with the degree-126 reduction shortcut (omitting redundant hi >> 63) on the low Karatsuba limb A_c0 and a zero-SWAP1 Round 1 combine; (4) Unmasked t0 reduction flowing directly into (F_hi, F_lo); (5) Inlined shared-R2 Round 2 block (F_lo * R2, F_hi * R2) that splits R2 once, keeps Bh on top of B0..B3 so both products accumulate all four Bh*s_i terms in a single accumulator (preventing Z3 bvmul width expansion), caches output masks (O3, O0, O1, O2) on stack beneath t1_unred (saving 127 bytes), and consumes F_lo, prod_lo, and t1_unred directly; (6) Single-pass entry keeping r0, e0, e4, e2, e6 live on stack for zero-reload P04/P26 packing, omitting no-op CALLVALUE checks (STATICCALL semantics), and two-pass assembly emitting minimal PUSH1 jump labels below PC 256.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/leanEthereum/leanPCS/blob/38432076ad4b8154f427f4e0eb851e8f799d8dc3/eip-draft-mulfield.md",
+      "relationship": "Upstream pinned MIT specification and reference behavior for GF(2^128) mulfield and foldCoset8 (161,193 gas baseline). Retains exact MIT SPDX header and upstream citation."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/244",
+      "relationship": "Credited live frontier at 11,740 gas using scatter-Horner tiles and overlapping memory storage. Replaced by a fully stack-resident shared-challenge 15-by-16 digit-plane implementation writing only the two ABI return words (-6,571 gas)."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/879",
+      "relationship": "Open MIT proposal at 6,956 gas using paired 15-by-16 digit products and four deferred reductions. Retained the 15-by-16 digit bound, paired two-lane layout, and four deferred reductions, while replacing the multiplication architecture, call structure, Round 0->1 handoff, Round 2 shared-R2 block, and stack scheduling (-1,787 gas, exceeding a full 1,600-gas step)."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/804",
+      "relationship": "Earlier 10,137-gas paired Karatsuba fold with shared challenge preparation across point pairs. Generalized here via @mul_pair_s falling into @mul_s_consume plus an inlined shared-R2 Round 2 block."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/773",
+      "relationship": "Earlier 8,780-gas two-lane sparse-mask fold with two-call schoolbook final round. Improved here by inlining shared-R2 Round 2 with stack-cached output masks and unpacked intermediate handoffs."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/595",
+      "relationship": "Earlier sparse Karatsuba and EVM stack optimization work on leanpcs-gf128-mulfield-coset8-evm."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/628",
+      "relationship": "Earlier packed residue-class Karatsuba implementation on the same binary tower fold (alongside nibble-table work in #886)."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/958",
+      "relationship": "Our own closed, uncredited earlier PR at 5,306 gas using an unrolled three-product @dual block. Superseded by this distinct shared-challenge architecture (@mul_pair_s + @mul_s_consume, unpacked (q_lo, q_hi) handoff, inlined shared-R2 Round 2 with cached O3..O2, direct 4-DUP stack splits, degree-126 A_c0 reduction, and PUSH1 labels) saving a further 137 gas."
+    }
+  ],
+  "research_direction": "Minimizing worst-case execution gas for the leanPCS binary-tower GF(2^128) WHIR coset-8 fold under the 2,048-byte runtime limit",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/leanEthereum/leanPCS/blob/38432076ad4b8154f427f4e0eb851e8f799d8dc3/eip-draft-mulfield.md",
+        "title": "eip-draft-mulfield.md: GF(2^128) binary-tower MULFIELD and foldCoset8",
+        "authors": [
+          "leanEthereum/leanPCS contributors"
+        ],
+        "relationship": "Pinned upstream MIT specification and reference contract (161,193 gas).",
+        "priority_evidence": "Pinned commit 38432076ad4b8154f427f4e0eb851e8f799d8dc3 in MuncleUscles/pq-ratchets baselines/leanpcs-gf128-mulfield-coset8-evm/Reference.sol."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/244",
+        "title": "leanpcs-gf128-mulfield-coset8-evm: 11,740 gas via descending overlapping Karatsuba limb scatter, unaligned 3-lane byte broadcast, and inline 16-bit tile recombination",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Credited live frontier at 11,740 gas; replaced with a stack-only shared-challenge 15-by-16 digit-plane fold (-6,571 gas).",
+        "priority_evidence": "Merged research PR #244 opened 2026-12-10T01:14:35Z at https://github.com/MuncleUscles/pq-ratchets/pull/244."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/879",
+        "title": "WHIR coset-8 fold with paired 15-by-16 digit products and four reductions",
+        "authors": [
+          "cloudtrain16"
+        ],
+        "relationship": "Closest open MIT implementation (6,956 gas). Retained its 15-by-16 digit bound, paired two-lane representation, and four deferred reductions while building a new shared-challenge multiplier, unpacked handoff, and inline shared-R2 final fold (-1,787 gas).",
+        "priority_evidence": "Public open PR #879 opened 2026-12-16T12:18:15Z at https://github.com/MuncleUscles/pq-ratchets/pull/879."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/804",
+        "title": "leanpcs-gf128-mulfield-coset8-evm: spacing-4 digit-plane pcl with shared-prep mulpk pair and schoolbook last round at 10,137 gas",
+        "authors": [
+          "tin9999"
+        ],
+        "relationship": "Prior shared-prep paired Karatsuba structure generalized here into @mul_pair_s falling through into @mul_s_consume.",
+        "priority_evidence": "Public research PR #804 opened 2026-12-15T05:36:23Z at https://github.com/MuncleUscles/pq-ratchets/pull/804."
+      }
+    ],
+    "discovery_basis": "Audited the live credited ledger (evidence/index.json), all open and recent coset-8 PRs (#244, #595, #628, #773, #804, #879, #886, and our closed #958), and the pinned evm-equivalence-v1 / gf2_fold.py checker. Designed and assembled the shared-challenge v1..v6 architecture from scratch in Python, validated across 238 concrete test vectors (200 valid + 38 revert cases) against a standalone GF(2^128) oracle, confirmed byte-exact solc 0.8.37 rebuild, and verified formal equivalence locally via verify_ratchet.py --local-dev in 64 seconds. No claim of global optimality is made."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/leanpcs-shared-challenge-coset-fold.json",
+    "reproduce": "Run pnp check research/submissions/leanpcs-shared-challenge-coset-fold.json with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimize=false, via_ir=false), Python 3.12, z3-solver 5.5.0.0, and Anvil 1.7.1. Use pnp export-source research/artifacts/leanpcs-shared-challenge-coset-fold.json to extract the MIT Yul source. Run pnp preflight PR_NUMBER --wait for the pinned isolated checker.",
+    "ratchet": "leanpcs-gf128-mulfield-coset8-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "antigravity"
+    },
+    "contributions": "Designed and implemented the shared-challenge paired multiplier (@mul_pair_s / @mul_s_consume), direct 4-DUP call-site splitting, unpacked (q_lo, q_hi) handoff with degree-126 A_c0 reduction, inline shared-R2 Round 2 block with stack-cached output masks and single-accumulator Bh*s consumption, two-pass PUSH1/PUSH2 assembler, annotated MIT Yul source, concrete differential test suite, and local verify_ratchet.py formal verification. Prior credited and open implementations are attributed above."
+  },
+  "limitations": "Covers exact successful return bytes and success-versus-revert equivalence for foldCoset8 under Prague STATICCALL semantics (CALLVALUE = 0), excluding deployment, intrinsic transaction, and calldata costs. For direction='minimize', hard_bound = 3,000 is the minimum qualifying floor (metric_value >= 3,000), so 5,169 gas satisfies the floor constraint (3,000 <= 5,169) while leaving 2,169 gas of remaining headroom for future optimization rungs down toward 3,000. Local verify_ratchet.py --local-dev and 238 concrete test cases are supporting diagnostics; only the official isolated checker and live ledger govern acceptance. No new cryptographic or protocol security claim is made."
+}
