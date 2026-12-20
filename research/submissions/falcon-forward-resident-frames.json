@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHFalcon forward NTT at 39,827 gas with compensated eight-slot rows",
+  "claim": "The local evm-equivalence-v1 check reports 39,827 worst successful execution gas in 2,144 bytes on ethfalcon-nttfw512-evm. This saves 6,024 gas relative to #953. The input domain includes every unsigned 16-bit coefficient.",
+  "novelty": "Use an 8 by 8 by 8 split. Two masked exchanges per word feed an eight-slot transform. Pack two sets of integer coefficients into its multipliers, with one set shifted by 128 bits, to cancel the odd contribution in a later whole-word reduction as in #953. Factor the odd columns into two Gaussian integer products and vary the extraction shift by row when widening to four 64-bit slots. Keep two projection frames resident and use one C and one D anchor per pair of adjacent frequencies. The annotated source includes the identities, lifts, stack order and bounds. Hold all eight differences below all eight sums. One path takes the data beneath its constants, the other takes it above them. Both reach the same projection suffix. Recover the other two slots by subtraction from a single masked copy. When the operand order gives the negative, exchange the additions and subtractions in the following butterfly. Compute the first weighted sum and difference for both frames in the common suffix. This saves one stack exchange for each pair of frames. Store the mask at byte 64 and use a literal bias in the bridge. One repeated shift count in the transpose and a later multiplication by 1479 make space for the bias. The last table pushes fall through to the bridge. Move an upper-row continuation and the return block after the first-pass jump so PC supplies the input offset 640 on all four visits. The return buffer starts at byte 2144, equal to the runtime length, so CODESIZE supplies its offset.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+      "relationship": "Credit for cancelling the lower digit contribution inside a whole-word reduction. This implementation changes our eight-slot integer pass to supply that correction and shares one pair of anchors across two terminal rows."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/312",
+      "relationship": "Credited comparison point. This program also retains a full transpose on stack, but performs bit exchanges on whole words and eight calls with eight slots each before widening to four slots."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/266",
+      "relationship": "Prior scheduled transform with precomputed row-specific scale factors. Here the 8 by 8 by 8 split changes the scalings, row frames and data permutation."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_NTT_falcon.sol",
+      "relationship": "Defines the scalar arithmetic, root order and ABI packing together with ZKNOX_falcon_utils.sol."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/259",
+      "relationship": "Related packed arithmetic and projections. The last columns here combine two 128-bit pairs before the last split."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/229",
+      "relationship": "Prior use of additive and subtractive reductions in the terminal butterfly."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/136",
+      "relationship": "Prior technique for packing canonical residues in return words."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/531",
+      "relationship": "Another proposal for avoiding a calldata buffer. This implementation exchanges bits inside each word and processes two independent eight-slot inputs."
+    }
+  ],
+  "research_direction": "Compensated eight-slot input transform and paired projection frames for Falcon-512",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+        "title": "Compensated interleaved lanes and register-only handoff at 45,851 gas",
+        "authors": [
+          "jmiehau"
+        ],
+        "relationship": "Credit for cancelling the lower digit contribution inside a whole-word reduction. This implementation changes our eight-slot integer pass to supply that correction and shares one pair of anchors across two terminal rows.",
+        "priority_evidence": "Public pull request opened on 2026-12-20."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/312",
+        "title": "Sixteen-register forward transpose at 51,514 gas",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Credited comparison point. This program also retains a full transpose on stack, but performs bit exchanges on whole words and eight calls with eight slots each before widening to four slots.",
+        "priority_evidence": "Merged into research on 2026-12-11."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/266",
+        "title": "Two-pass four-slot forward transform",
+        "authors": [
+          "playfaculty"
+        ],
+        "relationship": "Prior scheduled transform with precomputed row-specific scale factors. Here the 8 by 8 by 8 split changes the scalings, row frames and data permutation.",
+        "priority_evidence": "Merged into research on 2026-12-10."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_NTT_falcon.sol",
+        "title": "ETHFALCON vectorized forward transform",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "Defines the scalar arithmetic, root order and ABI packing together with ZKNOX_falcon_utils.sol.",
+        "priority_evidence": "Pinned source specified in baselines/ethfalcon-nttfw512-evm/Reference.sol."
+      }
+    ],
+    "discovery_basis": "Compared the pinned ETHFALCON implementation with #312, its predecessors and the separate four-slot compensation in #953. The contribution is the eight-slot factorization with lifted correction weights, row-dependent shifts and shared projection constants, measured against the verified public implementations."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/falcon-forward-resident-frames.json",
+    "reproduce": "Run pnp check research/submissions/falcon-forward-resident-frames.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/falcon-forward-resident-frames.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethfalcon-nttfw512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethic.eth selected the project and directed the experiments. Gemini 4 Neon xhigh via agy ACP suggested alternating-slot packing, folding scales into coefficients, changing the signs of selected output factors and rotating the projection factors to use PC at 1305 and 1479 and proposed loading one set of middle parameters after the sums and differences are produced. GPT-6 in Codex designed the eight-slot integer factorization, adapted the compensation from jmiehau in #953, selected the coefficient tables and stack schedules, emitted the runtime, checked all 262,144 matrix entries, tested the first pass on all 8,192 input bits and compared 210,597 calls with an independent scalar oracle."
+  },
+  "limitations": "This targets the fixed n = 512 ABI, q = 12289, zero call value and Prague. The metric covers successful execution. It excludes revert data, failure gas, deployment and intrinsic transaction costs. Runtime size is 2,144 of 2,145 bytes. Gas remains above the 12,000 hard bound. Hosted preflight is still required."
+}
