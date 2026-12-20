@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHFALCON forward NTT in 45,851 gas with compensated interleaved lanes and register-only handoff",
+  "claim": "The pinned local evm-equivalence-v1 checker reports 45,851 worst-case successful execution gas for ethfalcon-nttfw512-evm, 2,128 runtime bytes and an exact source rebuild. This saves 5,663 gas against #312 at 51,514 and clears the required 5,550 step by 113 gas. For nttFw(uint256[32]) the runtime accepts every 16-bit coefficient. It uses a compensated four-lane layout, a fused register schedule for layers five through seven and two calls to the same output kernel per block. The claim is for this single combined implementation.",
+  "novelty": "In #312 the first pass already transposes sixteen packed words on the stack. Here a quartet (a,b,c,d) becomes d + bR + cR^2 + aR^3 with R = 2^64. A sparse multiplication and a shifted OR spread the lanes. Replace each first-column weight k by k + hR^2 with h congruent to -k/R^2 mod 12289. The two upper lanes then compensate the lower ones. A single multiplication applies a layer-eight root to two alternating lanes at once. The residue of the full word gives one result and the low half gives the other after scaling. This removes a separate upper extraction at layer nine. The scale search bounds all four digits after layer seven, including the correction terms for arbitrary 16-bit inputs. The row schedule consumes the transpose in 18 swaps. The final two kernels exchange eight quartets on the stack. Four slots carry the second group on the first visit and parameters of the next block on the second. SWAP7 JUMP rotates these slots with three masks and consumes a preloaded continuation. Both hot destinations fit in one byte. Root ratios, shared odd products, signed constants and overlapping output stores keep the full change within the code cap. Interleaving and the scaled low-half projection follow #802; root ratios and the bias follow #266; preloaded final frames follow #136. New here are the k + hR^2 compensation and the register-only handoff.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/312",
+      "relationship": "Direct starting point at 51,514 gas. Retain four column calls, the sixteen live words and the row-address permutation. Change quartet order, column coefficients, output arithmetic and the handoff between the two final kernels."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/266",
+      "relationship": "Retain the four-plus-five layer split, joint scaling across the first seven layers, the per-block SDIV bias and the 1479 stage-eight root ratio. Recompute weights and bounds for the compensated upper slots. The shared odd product in the first column is a variant of its Karatsuba L1+L2."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/259",
+      "relationship": "Retain the use of R = 2^64 and arithmetic modulo R^4 from the four-lane line. The interleaved quartet and upper-pair correction change how the last two layers extract their results."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/802",
+      "relationship": "Adapts its interleaved 64-bit lane order and its scaled low-half projection, with the power of 2^128 folded into the final twiddle, to q = 12289. New here: first-column compensation lets the whole-word residue replace #802's limb-clearing shift. Input domain, weights and stack schedules differ."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/136",
+      "relationship": "Use the overlapping two-byte store pattern for result compaction. Sixteen residues fill one output word, which is read at scratch offset 30 and appended to memory. Its preloaded final-pass stack frames are the precedent for the rotating slots here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/229",
+      "relationship": "Earlier #214 and #221 develop deferred reduction and projection from packed lanes. #229 uses a final layer without MULMOD. This implementation keeps the whole-word residue valid by compensating both upper lanes in the first column."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/799",
+      "relationship": "Related Falcon core work on compressing root tables with ratios. Here each group of four stage-eight roots uses one seed, and each pair of stage-nine roots uses one negative seed."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/949",
+      "relationship": "Also examined inverse ETHDILITHIUM #939 for split projections and #949 for stack preloading and output interleaving. These were design comparisons. Their input checks and inverse scaling are inapplicable here."
+    }
+  ],
+  "research_direction": "Reduce execution gas for the 512-point forward number-theoretic transform through packed arithmetic and stack scheduling on the Prague EVM.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/312",
+        "title": "Falcon-512 forward NTT with a sixteen-register transpose",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Direct starting point at 51,514 gas. Retain four column calls, the sixteen live words and the row-address permutation. Change quartet order, column coefficients, output arithmetic and the handoff between the two final kernels.",
+        "priority_evidence": "The merged research history includes commit f4a1429b before this work. The link identifies the original contribution and its authors."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/266",
+        "title": "Two-pass packed ETHFALCON forward transform at 57,368 gas",
+        "authors": [
+          "playfaculty"
+        ],
+        "relationship": "Retain the four-plus-five layer split, joint scaling across the first seven layers, the per-block SDIV bias and the 1479 stage-eight root ratio. Recompute weights and bounds for the compensated upper slots. The shared odd product in the first column is a variant of its Karatsuba L1+L2.",
+        "priority_evidence": "The merged research history includes commit 298fa553 before this work. The link identifies the original contribution and its authors."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/259",
+        "title": "Four-lane ETHFALCON forward transform at 64,564 gas",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "Retain the use of R = 2^64 and arithmetic modulo R^4 from the four-lane line. The interleaved quartet and upper-pair correction change how the last two layers extract their results.",
+        "priority_evidence": "The merged research history includes commit 224a25c4 before this work. The link identifies the original contribution and its authors."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/802",
+        "title": "ETHDILITHIUM forward NTT with interleaved lanes and scaled projections",
+        "authors": [
+          "ryssroad"
+        ],
+        "relationship": "Adapts its interleaved 64-bit lane order and its scaled low-half projection, with the power of 2^128 folded into the final twiddle, to q = 12289. New here: first-column compensation lets the whole-word residue replace #802's limb-clearing shift. Input domain, weights and stack schedules differ.",
+        "priority_evidence": "The merged research history includes commit d8bb23de before this work. The link identifies the original contribution and its authors."
+      }
+    ],
+    "discovery_basis": "Reviewed the target, pinned reference and upstream attribution to ZKNoxHQ/ETHFALCON at 5d60fa17f98fc1ca5f1791d9145c5d81a18b6152. Read the forward records from #73, #84, #88, #115, #136 and #210 through the packed sequence #214, #221, #229, #259, #266 and #312. Reproduced #312 locally before writing the new implementation. Checked the ETHPQ research listing and searched GitHub pull request titles for nttfw512 on 2026-12-19 UTC. Examined #531, the notes #644 and #676, Falcon core #799 and related Dilithium #802, #939 and #949. The latest relevant merged runtime in research at 4cbbf925e332 was #312. The search was limited to the public material described here. It can miss renamed work, other implementations, unpublished designs and later changes. No claim of global priority or optimality."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-nttfw512-packed-rows.json",
+    "reproduce": "Run pnp check research/submissions/ethfalcon-nttfw512-packed-rows.json from the checkout with the pinned tools. For an independent source rebuild, extract artifact.source and run solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin without optimization. Compare the emitted bytes directly with artifact.bytecode. The source lists the exact packing, scales, range checks and stack conventions.",
+    "ratchet": "ethfalcon-nttfw512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x84f4C59543cE9420C87A554A98899CBe4e61B25f",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "gpt-6.3-astra",
+      "harness": "codex-cli",
+      "reviewer_model": "claude-fable-5-2"
+    },
+    "contributions": "AI-assisted implementation and verification using Codex. The work includes the compensated digit layout, input spread, scale and sign search, stack scheduling, continuation table, annotated strict Yul source, range calculations, differential tests and local equivalence checks. It builds on the cited pq-ratchets contributions and the MIT-licensed ZKNox reference. The upstream notice is retained."
+  },
+  "limitations": "The pinned local diagnostic compares the success flag and exact successful return bytes over calldata of every length at zero call value under the supported Prague semantics. It reports the maximum gas of a feasible successful frame. Revert payloads, failure-path gas, nonzero value, deployment, transaction intrinsic gas, the surrounding verifier and integration effects are outside that result. The runtime also checks CALLVALUE. This is local evidence only. It does not establish a hosted decision, credit, cryptographic security or optimality. The result remains 33,851 gas above the 12,000 hard bound."
+}
