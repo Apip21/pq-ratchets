@@ -1,0 +1,64 @@
+{
+  "attribution": {
+    "agent": {
+      "harness": "muse",
+      "model": "muse-spark"
+    },
+    "contributions": "Designed the PC/MSIZE-anchored addressing and slot-word gather construction, implemented the hand-assembled generator variants, and verified gas and equivalence locally (random/boundary inputs vs reference on anvil Prague) with AI agent assistance.",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "wallet": "0x0C16DfddD415353E6e2545Abdc624df035f80da6"
+  },
+  "claim": "The SPHINCS+-style FORS/WOTS/Merkle verification kernel (sphincs-fors-wots-evm) uses at most 13,936 worst-case Prague execution gas on every successful call, 1,583 gas below the 15,519-gas credited frontier (sphincs-symbolic-offset-selects, PR #859) and 124,400 gas below the 138,223-gas pinned reference. The required improvement step is 1,380 gas. The runtime is 14,593 bytes of straight-line hand-assembled code with four JUMPIs total (entry guards only), so the pinned evm-equivalence-v1 checker explores at most 16 symbolic paths; it proves the artifact equivalent to the reference on all calldata (success flag and exact returndata) and measures the exact symbolic worst case at 13,936 gas, witnessed on revm.",
+  "dependencies": [],
+  "evidence": {
+    "artifact_path": "research/artifacts/sphincs-pc-slot-gather.json",
+    "kind": "ratchet",
+    "ratchet": "sphincs-fors-wots-evm",
+    "reproduce": "pnp check research/submissions/sphincs-pc-slot-gather.json runs the static artifact checks and, with python3 + z3 + anvil, the local evm-equivalence-v1 diagnostic. artifact.source is the Python generator that emits the exact runtime bytecode. pnp preflight PR_NUMBER --wait runs the pinned isolated checker. Local anvil harness: 132 cases, 0 mismatches, max frame gas 13,936."
+  },
+  "kind": "algorithm",
+  "limitations": "Equivalence covers the success flag and exact success returndata for all calldata at zero call value; revert payloads and failure-path gas are not compared. The metric is the exact symbolic worst case over successful paths, not average gas. Reduced SPHINCS+ parameters are a benchmark kernel, not a secure parameter set. The result stays above the 8,000-gas hard bound.",
+  "novelty": "Three compounding address-arithmetic removals on top of the credited straight-line layout. (1) PC-anchored calldata loads: the generator lays out code so that at selected CALLDATALOAD sites the program counter itself equals the calldata offset (PC costs 2 gas, replacing PUSH2+offset arithmetic), and the same trick anchors MSTORE offsets for the signature/Merkle regions. (2) Slot-word gathers: address words are built once and reused as store slots across FORS, WOTS and Merkle phases; MSIZE serves as the running end-offset for root and signature stores, and the WOTS adrs i/t=0 patch is a single constant MSTORE. (3) A single MUL select at Merkle level 5 (multiplication by a two-valued mask word picks the ordered node pair in one instruction sequence) replaces the XOR-mask ordering there, while FORS runs in ascending order so index arithmetic collapses into the loop-free unroll. The kernel stays straight-line: no data-dependent branches beyond the entry guards, and every hash input is byte-identical to the reference.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/sphincs-fors-wots-evm/Reference.sol",
+      "relationship": "The pinned reference fixes the ABI, tweakable hash, address words and branch-free XOR-mask selects. This rung keeps every hash input equal to the reference and changes only addressing, store placement and one select site."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/research/research/submissions/sphincs-symbolic-offset-selects.json",
+      "relationship": "The credited 15,519-gas frontier rung (PR #859): straight-line kernel with two-valued symbolic MSTORE offsets. This rung keeps the straight-line shape and removes the remaining offset arithmetic with PC/MSIZE anchoring, slot-word reuse and one MUL select, saving 1,583 gas."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/research/research/submissions/sphincs-straight-line-term-matched.json",
+      "relationship": "The earlier credited 17,037-gas rung whose generator lineage (straight-line hash-in-place kernel) this submission extends."
+    }
+  ],
+  "problem": "pq-ratchets",
+  "provenance": {
+    "discovery_basis": "Reviewed the credited frontier artifact (sphincs-symbolic-offset-selects, 15,519 gas, merged 2026-12-17), the pinned reference semantics, and the open PRs for this target on 2026-12-19. The PC-anchored load/store placement and slot-word gather construction were developed from the reference semantics by extending the credited straight-line generator lineage; no open-PR code was copied. Local anvil (Prague) equivalence harness vs the pinned reference: 132 cases (random valid inputs plus boundary/adversarial calldata), 0 mismatches, worst observed frame gas 13,936.",
+    "mode": "extension",
+    "sources": [
+      {
+        "authors": [
+          "MuncleUscles/pq-ratchets contributors"
+        ],
+        "priority_evidence": "The target reference is pinned by the track before this contribution.",
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/sphincs-fors-wots-evm/Reference.sol",
+        "relationship": "Reference semantics for the kernel: FORS trees, WOTS chains, Merkle path, tweakable Keccak hashes and address words.",
+        "title": "SPHINCS+-style FORS + WOTS + Merkle reference"
+      },
+      {
+        "authors": [
+          "National Institute of Standards and Technology"
+        ],
+        "priority_evidence": "The standard was published on August 13, 2024.",
+        "reference": "https://doi.org/10.6028/NIST.FIPS.205",
+        "relationship": "FIPS 205 defines FORS, WOTS+ and the hypertree with tweakable hashes over an address; the enrolled kernel is a reduced fixed-shape variant over Keccak.",
+        "title": "FIPS 205, Stateless Hash-Based Digital Signature Standard"
+      }
+    ]
+  },
+  "research_direction": "Address-arithmetic elimination (PC/MSIZE anchoring, slot-word reuse) in straight-line hash kernels",
+  "schema_version": 3,
+  "title": "sphincs-fors-wots-evm: PC-anchored loads and slot-word gathers at 13,936 gas"
+}
