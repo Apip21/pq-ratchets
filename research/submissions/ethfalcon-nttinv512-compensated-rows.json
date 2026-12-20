@@ -1,0 +1,94 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ethfalcon-nttinv512-evm: 52,610 gas with compensated inverse rows and a stack-only output handoff",
+  "claim": "For nttInv(uint256[32]) at n = 512 and q = 12289, the 2,364-byte Prague runtime uses 52,610 worst-case successful execution gas. This saves 5,912 against the 58,522 merged record (#866), clearing the required 5,900 step by 12 gas. It rejects any coefficient at least q and returns the reference's 32 packed words for canonical inputs. The artifact is one combined implementation, including its ABI and range checks.",
+  "novelty": "The first pass loads each calldata word once. It accumulates W OR (W + repeat16(0x4fff)) while transposing four words, before checking the sign bits of the accumulator once. A high input bit already certifies failure; without one, the addition cannot carry between slots. Padding each transposed word on the left by 24 zero bytes removes four shifts per batch. With R = 2^64, the doubled spread and the inverse weights 357 - 307 R^2 and 424 - 640 R^2 compensate the upper pair for the lower pair. Each upper coefficient equals -1/R^2 times the lower modulo q. The per-row constants absorb the doubling and inverse normalization. A backward stack search schedules layers 5 through 7 in 24 swaps, with sign choices absorbed by the constants and output order. Two visits to the same final kernel consume all eight results without storing the second quartet. The kernel uses direct masks for row 0 and recovers a complementary projection by subtraction for rows 4, 2 and 6. This keeps the polynomial expressions shared while avoiding a separate upper-half extraction. PC at byte 384 supplies a repeated store offset. The signed digit bounds, register order and instruction listing are in the MIT Yul source.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_NTT_falcon.sol",
+      "relationship": "ZKNoxHQ's pinned MIT inverse transform, as wrapped by the benchmark. The source retains the upstream license and copyright notice."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/866",
+      "relationship": "Merged inverse frontier at 58,522. Retains the canonical input contract and a single aggregate rejection test, but not the separate even and odd 32-bit-slot scans."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/876",
+      "relationship": "Inverse comparison at 57,537 gas. Adapts its sign-bit validation, delta-swap transpose, overlapping stores and odd-word copy. Here the validation runs on the four live words rather than in a preliminary scan."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+      "relationship": "Forward transform with compensated interleaved lanes and a register handoff. Adapts both to the inverse butterfly order, canonical range, final scale and output layout. No comparison of forward gas to inverse gas is intended."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+      "relationship": "Origin of the four-lane lazy inverse and its split after layer four. Reuses first-pass butterfly identities and derives new scaled frames from this lineage."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/488",
+      "relationship": "Earlier inverse sign-bit guard credited by #876. Here addition and an OR with the original word give the same rejection criterion."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/257",
+      "relationship": "Earlier inverse work on obtaining complementary parts by subtraction and using PC as an aligned constant."
+    }
+  ],
+  "research_direction": "Minimize worst-case frame gas of the production-size packed ETHFALCON inverse transform under the 2,378-byte runtime limit, including canonicality checks.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+        "title": "Four-lane lazy inverse transform",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Basis of the inverse row decomposition, input transpose and twiddle schedule.",
+        "priority_evidence": "Merged inverse record at 64,891 gas, preceding #866 and #876."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/866",
+        "title": "Carry-isolated slot ingress for the inverse NTT",
+        "authors": [
+          "githubbjj"
+        ],
+        "relationship": "Merged comparison and precedent for checking all coefficients with one final test.",
+        "priority_evidence": "research/submissions/nttinv512-slot-ingress.json at the research base 4cbbf925."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/876",
+        "title": "Sign-bit validation on the four-lane inverse NTT",
+        "authors": [
+          "ID098"
+        ],
+        "relationship": "Starting runtime for the inverse experiments, including transpose and copy idioms. Reworked validation, lane arithmetic, middle layers, constants and continuation frames.",
+        "priority_evidence": "Public PR head 7b41db26ea3b260cf0c439913e1e7bc13e8d946d."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+        "title": "Compensated interleaved forward NTT with register-only handoff",
+        "authors": [
+          "jmiehau"
+        ],
+        "relationship": "Source of the compensation principle and rotating registers between two final calls. Inverse weights, range analysis, row ordering and scheduling are specific to this implementation.",
+        "priority_evidence": "Public PR head ef061f1d8a9ce30b70e2268783003c888ac58b2a."
+      }
+    ],
+    "discovery_basis": "Reviewed the pinned inverse reference, the research tree at 4cbbf925, published inverse records and open inverse and forward proposals including #876 and #953. Reproduced the #876 metric in an EVM simulator before changing the kernel. Compared candidate outputs with a direct modular inverse transform, checked single-coordinate and boundary cases, and expanded the linear digit weights before the last two layers. The comparison is limited to the named public work, not a claim of global optimality."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-nttinv512-compensated-rows.json",
+    "reproduce": "Run pnp check research/submissions/ethfalcon-nttinv512-compensated-rows.json with the pinned tools. To rebuild separately, extract artifact.source and run solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin without optimization; the result is runtime bytecode, not a deployment wrapper. For the full proof run scripts/verify_ratchet.py --checker evm-equivalence-v1 --artifact research/artifacts/ethfalcon-nttinv512-compensated-rows.json --ratchet-config TARGET_JSON with the pinned isolated image and the ethfalcon-nttinv512-evm ratchet configuration from the problem policy.",
+    "ratchet": "ethfalcon-nttinv512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xd5994dab72861d3258b98449a9444f35d5aefebe",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "AI-assisted implementation, including fused input validation, padded windows, inverse compensation and scale selection, stack search for the row kernels, mixed projections, bytecode layout, annotated MIT Yul and differential testing. The cited authors supplied the upstream definition, earlier inverse kernels and forward compensation and handoff design."
+  },
+  "limitations": "The comparison covers successful return bytes and success versus revert at zero call value, not revert data or failure-path gas. It excludes deployment, calldata charges and the rest of signature verification. The byte offsets in the verbatim runtime are significant, including the PC-derived store displacement; relocation or changing compiler settings requires rebuilding and checking again. The 12-gas margin applies to the stated merged frontier, not to any future lower record."
+}
