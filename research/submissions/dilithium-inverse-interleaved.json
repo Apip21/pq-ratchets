@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHDILITHIUM inverse NTT at 25,575 gas with interleaved output strips",
+  "claim": "25,575 worst successful execution gas in 2,394 bytes for ethdilithium-nttinv256-evm using the local evm-equivalence-v1 diagnostic. Saves 4,708 gas over #939.",
+  "novelty": "Transpose compact input in overlapping raw stores, grouping blocks i+4, i, i+12 and i+8 in each four-slot word. Scale the two ingress pairs by factors separated by V so one multiplier becomes one and later sums and differences share products. Compensate the row weights in the table. Shift a predivided leading weight left by 38 to keep unsigned projections in range. Preload all 64 tile words into sixteen frames. Interleave the final projections and write eight of sixteen strips directly into the return buffer. Reuse the dead tile memory for output. Three PCs and CODESIZE supply store offsets. Only eight copies remain.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/939",
+      "relationship": "MIT starting point. Retain the per-slot guard and split projections. Change the dispatch, transpose, slot weights, store order, frame layout and memory reuse."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+      "relationship": "Earlier tile design underlying #939. The four packed slots and the compensation factors are regrouped here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/877",
+      "relationship": "Earlier direct tile dispatch credited by #939. Here the caller preloads every tile word before the first projection."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/src/ZKNOX_NTT_dilithium.sol",
+      "relationship": "Defines the enrolled coefficient order, inverse transform, twiddle table and final scale."
+    }
+  ],
+  "research_direction": "ETHDILITHIUM inverse transform scheduling, compensated weights and output memory reuse",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/939",
+        "title": "ETHDILITHIUM inverse NTT at 30,283 gas with isolated range checks and split projections",
+        "authors": [
+          "apoorvlathey"
+        ],
+        "relationship": "MIT starting point. Retain the per-slot guard and split projections. Change the dispatch, transpose, slot weights, store order, frame layout and memory reuse.",
+        "priority_evidence": "Merged into research on 2026-12-18."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+        "title": "ETHDILITHIUM inverse NTT with tiled entry mask",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Earlier tile design underlying #939. The four packed slots and the compensation factors are regrouped here.",
+        "priority_evidence": "Public pull request opened on 2026-12-16."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/877",
+        "title": "ETHDILITHIUM inverse NTT with transparent mask segment",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Earlier direct tile dispatch credited by #939. Here the caller preloads every tile word before the first projection.",
+        "priority_evidence": "Public pull request opened on 2026-12-16."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f9f4fe1d84e68304b425e054c273c276fe44ba11/src/ZKNOX_NTT_dilithium.sol",
+        "title": "ETHDILITHIUM nttInv",
+        "authors": [
+          "ZKNoxHQ"
+        ],
+        "relationship": "Defines the enrolled coefficient order, inverse transform, twiddle table and final scale.",
+        "priority_evidence": "Pinned by baselines/ethdilithium-nttinv256-evm/Reference.sol."
+      }
+    ],
+    "discovery_basis": "Reviewed the pinned compact reference, #939 and the earlier tile implementations it credits. Replayed the 30,283-gas result and compared successive variants with an independent scalar transform using the pinned twiddles. The claim covers this combination and bytecode. The search did not cover private work or every other NTT implementation."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/dilithium-inverse-interleaved.json",
+    "reproduce": "Run pnp check research/submissions/dilithium-inverse-interleaved.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/dilithium-inverse-interleaved.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethdilithium-nttinv256-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex"
+    },
+    "contributions": "kethic.eth selected the project. GPT-6 in Codex developed the generator, compensated row and projection weights, stack allocation, memory layout, test model and annotated source. Gemini 4 Neon xhigh via agy ACP suggested regrouping tiles, moving a common weight, factoring the first group, overlapping input stores, reducing the difference first, making the second half fall through and reusing dead scratch for output. Earlier MIT notices are retained."
+  },
+  "limitations": "For the pinned 256-coefficient compact ABI at zero call value on Prague. Equivalence covers success or revert and successful return bytes. It excludes revert data, failure-path gas, deployment and transaction intrinsic costs. This 2,394-byte runtime uses PC and CODESIZE as constants. Recalculate these offsets if embedding or relocating code. The score is above the 6,000-gas hard bound. Hosted verification is pending."
+}
