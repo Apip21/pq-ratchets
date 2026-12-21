@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "WHIR Johnson-128 coset-8 fold at 3,162 gas with a shared selector and counter word",
+  "claim": "The pinned evm-equivalence-v1 checker measures 3,162 gas on the worst successful call to whir-johnson128-coset8-evm in 1,969 runtime bytes. This saves 649 gas against #292.",
+  "novelty": "Use the selector XOR as the first counter. Write it over the root after absorbing the seed, then compute the first challenge before testing the combined selector and range errors. Only calls with counter zero can use that digest. Copy the upper four evaluations into bytes 80 through 207 and read both fifth coefficients between overlapping writes. The checksum flag replaces the last temporary half-word and leaves four packed pairs in bytes 96 through 223. Carry two independent 128-bit channels through the first two rounds. In the last round, read six digest bytes together with the leading zeros of counter 2 to place a coefficient directly at bit 86. Build sliding three-digit windows and share two products and a bias across the two final sums, reducing this projection from ten multiplications to eight.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/292",
+      "relationship": "Previous record and starting point for the two channels, overlapping reads, challenge handling and packed checksum. This work changes the staging, scalar products, limb bounds and final projection."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/251",
+      "relationship": "Earlier L + 2^128 H implementation for this target."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/943",
+      "relationship": "Uses wider PUSH data to supply constants from PC. Here these constants are calldata offsets 4, 68, 100 and 132 and memory offset 80."
+    }
+  ],
+  "research_direction": "Seven-word input staging, shared matrix products and sliding three-digit windows for a WHIR fold",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/292",
+        "title": "WHIR Johnson-128 coset-8 fold in 3,811 gas via overlapping 2-lane packed interpolation and sum reuse",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Previous record and starting point for the two channels, overlapping reads, challenge handling and packed checksum. This work changes the staging, scalar products, limb bounds and final projection.",
+        "priority_evidence": "Merged into research on 2026-12-10."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/251",
+        "title": "Dual-channel KoalaBear^5 WHIR fold at 4,628 gas",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Earlier L + 2^128 H implementation for this target.",
+        "priority_evidence": "Merged into research on 2026-12-10."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/943",
+        "title": "Keccak-f[1600] at 20,622 gas by deferring iota into two theta correction windows",
+        "authors": [
+          "evgk"
+        ],
+        "relationship": "Uses wider PUSH data to supply constants from PC. Here these constants are calldata offsets 4, 68, 100 and 132 and memory offset 80.",
+        "priority_evidence": "Merged into research on 2026-12-18."
+      }
+    ],
+    "discovery_basis": "Starting from the fixed Johnson-128 fold and the merged schedules in #251 and #292, compared row-specific choices of coordinates and integer bounds for storage in one EVM word. The new projection shares a partial dot product between two outputs and compensates its signed terms with field-zero offsets. The wider PUSH encoding follows the layout technique in #943. Compared hash and validation orders with the unchanged checker. Reusing the selector mismatch as counter zero lets the full path proof establish digest equality on accepted frames."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/whir-preloaded-words.json",
+    "reproduce": "Run pnp check research/submissions/whir-preloaded-words.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/whir-preloaded-words.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "whir-johnson128-coset8-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethic.eth selected the track and directed the project. GPT-6 in Codex built and scheduled the EVM implementation, derived and checked the integer bounds, designed the selector check and seven-word layout, generated the source and compared 203,512 ABI calls with an independent scalar convolution. Gemini 4 Neon xhigh via agy ACP suggested reading between writes, preloading the upper inputs together, reusing window differences and moving the digest to zero with forward reads. Neon also suggested checking the raw words on the stack and combining a digest slice with the zero prefix of the round counter."
+  },
+  "limitations": "Fixed to the supplied eight-evaluation ABI, p=2130706433, zero call value and Prague. Execution gas excludes deployment, intrinsic gas and reverting calls. A wrong sum returns the fold with flag zero. A full-length invalid frame computes two hashes before reverting. The runtime uses 1,969 of 2,048 bytes. The result remains above the 1,500 hard bound. The isolated check was run locally. This revision needs hosted preflight."
+}
