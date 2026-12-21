@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHFalcon core at 156,315 gas with reciprocal twiddles and delayed reductions",
+  "claim": "The worst successful ethfalcon-core-evm call measures 156,315 execution gas, saving 30,184 against #799. The runtime uses 4,011 bytes. Each quartet reduces its four outputs after combining the pointwise products.",
+  "novelty": "Transpose ch and s2 during validation. Reuse a digit from the first s2 exchange for its signed square. Queue the column cursors and continuations together. Keep both quartets on the stack. Read two ntth words and copy a single table row per group. Scale the packed forward outputs by 2^128 modulo q through the row constants. Subtract adjacent prefixes and keep the three high digits at bit 64. Two exact shifts suffice per quartet. The four-byte prefix absorbs 2^64 for the low digit. With R = 2^64, the three overlapping prefixes have residues v, R times v squared and t with vt = 1 modulo q. Form the four public products with ordinary MUL and add the shared multiple of q to the last one. Recombine before reducing with factors v, 1, t and t squared. This takes twelve MULMOD and four MOD per visit to the shared block. The signed recombinations can wrap, but each final biased argument is representable without wrap, including for invalid 16-bit digits. Load selected prefix masks as literals near their first use to save stack exchanges. Pack the next three multiples of each of v and u with carry-free multipliers. Drop one digit at a time, and update t by a scalar multiplication between quartets. Reuse consumed forward words for the inverse. Delay the first half of the ch copy until the last ntth check. Use the descending ch cursor to address the final pairs and the fixed memory size to center each residue.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/799",
+      "relationship": "MIT base runtime. Retain the register transpose, packed butterflies, prefix projections and streamed inverse buffer. Rebuild the guard, constants, cursor lifetimes and hot instruction schedules."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/855",
+      "relationship": "Adapt the packed range tests and signed scalar norm to the three-input core. The combined guard must preserve the special revert behavior for ch."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+      "relationship": "Defines the compact ABI arithmetic and norm bound. The ratchet wraps the flattened MIT implementation."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/943",
+      "relationship": "Use instruction widths to position selected PC operands at their own byte offsets."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/871",
+      "relationship": "Related earlier optimization of the s2 norm. This submission keeps scalar centering and concentrates on the fused transform and its table and cursor traffic."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/906",
+      "relationship": "Related packed s2 centering approach. No slot-centered norm code is used here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/925",
+      "relationship": "Related packed s2 norm approach. The present loop uses a signed scalar subtraction and square instead."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/494",
+      "relationship": "Earlier core scheduling work. Here the joint schedule spans the late forward and early inverse butterflies of the four-lane #799 implementation."
+    }
+  ],
+  "research_direction": "Reducing EVM work in the fused Falcon forward, pointwise and inverse stages while preserving the existing core ABI",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/799",
+        "title": "ETHFalcon core 186,499 gas with a four-lane inverse transform",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "MIT base runtime. Retain the register transpose, packed butterflies, prefix projections and streamed inverse buffer. Rebuild the guard, constants, cursor lifetimes and hot instruction schedules.",
+        "priority_evidence": "Merged into research on 2026-12-15."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/855",
+        "title": "ETHFalcon normalize at 52,622 gas",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "Adapt the packed range tests and signed scalar norm to the three-input core. The combined guard must preserve the special revert behavior for ch.",
+        "priority_evidence": "Merged into research on 2026-12-17."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+        "title": "ETHFALCON falcon_core",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "Defines the compact ABI arithmetic and norm bound. The ratchet wraps the flattened MIT implementation.",
+        "priority_evidence": "Pinned reference in baselines/ethfalcon-core-evm/Reference.sol at the indicated upstream revision."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/943",
+        "title": "Keccak-f[1600] at 20,622 gas by deferring iota into two theta correction windows",
+        "authors": [
+          "evgk"
+        ],
+        "relationship": "Use instruction widths to position selected PC operands at their own byte offsets.",
+        "priority_evidence": "Merged into research on 2026-12-18."
+      }
+    ],
+    "discovery_basis": "Compared the pinned implementation with #799, #855 and the public norm schedules. The contribution combines reciprocal factors and delayed reduction with input transposition and table scheduling. The PC literal technique follows #943."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/falcon-core-transposed-inputs.json",
+    "reproduce": "Run pnp check research/submissions/falcon-core-transposed-inputs.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/falcon-core-transposed-inputs.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. An independent scalar model matched 130,742 calls and 101,727 complete norms. Separate tests covered 9,252 guard and boundary calls and 24,576 masked input windows. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethfalcon-core-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethic.eth selected the project and directed the experiments. GPT-6 in Codex adapted the MIT runtimes, designed the transposes, row constants, exact digit splits and stack schedules, and checked the implementation. Gemini 4 Neon xhigh via agy ACP suggested paired column calls, interleaved records, a descending ch cursor and reciprocal factors with packed multipliers and sign choices."
+  },
+  "limitations": "For zero-value Prague calls to the pinned n = 512, q = 12289 core. The gas comparison excludes deployment, intrinsic transaction cost and reverting calls. Successful return data and the success bit are compared. Revert bytes are outside the claim. Instruction widths affect PC operands and the table pointer. Hosted verification is still required."
+}
