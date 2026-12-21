@@ -1,0 +1,31 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "quorum-precomputed-quotient-evm: 1,841 exec_gas via SWAR carry canonicality, precomputed 2y/2z, unaligned lane loads, and swap-free MOD Horner",
+  "claim": "Reaches 1,841 exec_gas (689 bytes runtime, <= 2,048 B cap) on quorum-precomputed-quotient-evm under the pinned evm-equivalence-v1 checker, reducing gas by 55.6% vs the 4,148-gas upstream reference and by 275 gas vs the 2,116-gas live frontier (PR #983).",
+  "novelty": "Combines (1) a single-branch prologue folding selector, calldatasize, and branch-free SWAR canonicality ((v + K) ^ v ^ K) & M plus (orAll >> 192) across all 8 input words without double-swap accumulation; (2) precomputed 2*y and 2*z to eliminate 14 per-step SHL(1, ...) operations; (3) unaligned CALLDATALOAD(off - 8) & MASK64 for middle 64-bit lanes to remove per-step SHR(64); (4) pre-pushing P before each lane sum to eliminate all 21 SWAP1 ops before MOD; and (5) register-resident unpacked F_p^3 Horner with inline output packing for the final (zn - 1) multiply.",
+  "prior_art": [],
+  "research_direction": "evm-bytecode-swar-horner",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Checked the upstream reference Reference.sol (4,148 exec_gas) and the credited rungs merged into the research branch (PR #978 at 2,472, PR #980 at 2,418, PR #983 at 2,116 exec_gas) on MuncleUscles/pq-ratchets on 21 Dec 2026; designed and hand-assembled the runtime bytecode from scratch in Yul verbatim."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-quotient-swar-unpacked.json",
+    "reproduce": "pnp check research/submissions/quorum-quotient-swar-unpacked.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --strict-assembly --bin) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp export-source research/artifacts/quorum-quotient-swar-unpacked.json extracts the verified upstream-ready source; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xaf04E1cC649f8b56d98263ef752547784232008E",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "cursor"
+    },
+    "contributions": "Designed the SWAR carry-bit canonicality prologue, precomputed 2y/2z unpacked F_p^3 Horner schedule, unaligned calldata lane loads, and swap-free MOD bytecode; verified locally with pnp check (solc 0.8.37 + z3 5.5.0.0 + anvil 1.7.1)."
+  },
+  "limitations": "Runtime bytecode uses hand-assembled Yul verbatim (689 bytes, well within the 2,048-byte EIP-170 cap) and keeps MOD on every Horner step so Z3 bv2int proves full bit-exact equivalence within budget; further reductions (approaching the 400-gas hard bound) would require solver-provable multi-step deferred reductions or algebraic restructuring."
+}
