@@ -1,0 +1,71 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "quorum-precomputed-quotient-evm: 1,579 exec_gas via post-Step-1 x%P 2-step deferred MOD, packed borrow-check stack reuse, and overlapping-MSTORE Step 7",
+  "claim": "Reaches 1,579 worst-case successful exec_gas (924 bytes runtime, <= 2,048 B cap, MIT SPDX, exact solc 0.8.37 rebuild) on quorum-precomputed-quotient-evm under the pinned evm-equivalence-v1 checker, reducing gas by 61.9% vs the 4,148-gas upstream reference (glaux-eth/pq-stark-prover@6c03b1df QuorumPrecomputed.quotient) and by 73 gas (1.825x min_step_delta = 40) vs the 1,652-gas live frontier (PR #988).",
+  "novelty": "Breaks the 1,600-gas barrier on quorum-precomputed-quotient-evm by combining four synergistic reductions over the 1,652-gas frontier (PR #988): (1) Post-Step-1 x % P bound tightening enabling solver-provable 2-step deferred MOD P across Horner pairs (Steps 2+3, 4+5, 6+7), keeping Step 1 u1 on raw x = zn >> 128 to align with Reference.sol's exact Step-1 wrap atom in bv2int and cutting 21 MODs down to 13 MODs (-64 gas net, Z3 bv2int proves UNSAT in ~4s); (2) Early header JUMPI folding calldatasize >= 260, selector, and q[0] >> 192 == 0 before loading all 8 words, followed by a zero-swap packed borrow-check SWAR prologue ((B - v) ^ v with B = 3x(P-1), no NOT) retaining [zn, q0, q6, q5, q1, q2, q3, q4] in DUP16-optimal stack order for zero-reload high (>> 128) and low (& MASK64) extraction across all 8 words plus high-aligned 192-SHR middle reads; (3) Zero-SWAP non-consuming Steps 5 and 6 (-6 gas total) placing q[0] above dead q6/q5 so all DUPs stay <= DUP16 through Step 7; and (4) Descending overlapping MSTORE(16, w) -> MSTORE(8, h) -> MSTORE(0, u) -> RETURN(16, 32) eliminating both output SHLs, both output ORs, and the Step-7 uh-parking SWAP4 while directly consuming (xm * a) with zero DUPs (-5 gas vs bit-shift packing).",
+  "prior_art": [
+    {
+      "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol",
+      "relationship": "Pinned upstream MIT baseline (4,148 exec_gas) specifying exact F_p^3 Horner evaluation and canonicality revert semantics. Retains exact MIT SPDX header and upstream citation."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/988",
+      "relationship": "Live credited frontier at 1,652 exec_gas using early calldatasize check, packed borrow checks ((B - v) ^ v), stacked input reuse, and selective non-consuming steps while still reducing all 3 outputs on every Horner step (21 MODs). Extended here with post-Step-1 x % P solver-provable 2-step deferred MOD (13 MODs vs 21), DUP16-optimal q-order [zn, q0, q6, q5, q1, q2, q3, q4], and descending overlapping MSTORE(16/8/0) + RETURN(16, 32) output packing (-73 gas, 1.825x min_step_delta)."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/987",
+      "relationship": "Earlier credited frontier rung at 1,725 exec_gas using K2-AND carry checks, high-aligned 192-SHR reads, and destructive lane-w consumption."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/984",
+      "relationship": "Earlier credited frontier rung at 1,841 exec_gas using SWAR carry canonicality, precomputed 2y/2z, and per-step MOD P on all 7 steps."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/983",
+      "relationship": "Earlier credited frontier rung at 2,116 exec_gas (alongside #980 at 2,418 and #978 at 2,472)."
+    }
+  ],
+  "research_direction": "evm-bytecode-swar-deferred-horner",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol",
+        "title": "QuorumPrecomputed.sol: Goldilocks F_p^3 quotient polynomial evaluation",
+        "authors": [
+          "glaux-eth/pq-stark-prover contributors"
+        ],
+        "relationship": "Pinned upstream MIT specification and reference contract (4,148 gas).",
+        "priority_evidence": "Pinned commit 6c03b1df0789f31151723ff8309159eeb2ab0f08 in MuncleUscles/pq-ratchets baselines/quorum-precomputed-quotient-evm/Reference.sol."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/988",
+        "title": "Quorum precomputed quotient in 1,652 gas using packed borrow checks and a staged Horner stack",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Credited live frontier at 1,652 exec_gas; extended here by replacing per-step MOD P (21 MODs) with post-Step-1 x % P 2-step deferred MOD (13 MODs), reordered [zn, q0, q6, q5, q1, q2, q3, q4] DUP16 stack reuse, and descending overlapping MSTORE output packing (-73 gas).",
+        "priority_evidence": "Merged research PR #988 at commit 974967500b9019f656daae3dce05476361ce1863 on 21 Dec 2026."
+      }
+    ],
+    "discovery_basis": "Audited Reference.sol (4,148 gas) and all credited rungs on quorum-precomputed-quotient-evm through PR #988 (1,652 gas) on 21 Dec 2026; combined our post-Step-1 x % P 2-step deferred MOD bv2int alignment and descending overlapping MSTORE(16/8/0) output packing with packed borrow checks, stacked input reuse, and zero-swap non-consuming Steps 5 and 6 in a symbolic-stack Python assembler."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-quotient-borrow-deferred-1579.json",
+    "reproduce": "pnp check research/submissions/quorum-quotient-borrow-deferred-1579.json rebuilds the 924-byte runtime bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --strict-assembly --bin) and proves bit-exact equivalence via evm-equivalence-v1 (z3 + anvil); pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "antigravity"
+    },
+    "contributions": "Designed the post-Step-1 x % P bv2int-aligned 2-step deferred MOD schedule (21 -> 13 MODs), DUP16-optimal [zn, q0, q6, q5, q1, q2, q3, q4] stack layout with zero-swap Steps 5 & 6, descending overlapping MSTORE(16/8/0) + RETURN(16, 32) output packing, and symbolic-stack assembler; verified locally with pnp check (solc 0.8.37 + z3 + anvil)."
+  },
+  "limitations": "Runtime bytecode uses strict-Yul verbatim assembly (924 bytes, well within the 2,048-byte cap) with MIT SPDX matching upstream glaux-eth/pq-stark-prover. Deferring beyond 2 consecutive Horner steps overflows 2^256 (max ~73*P^4 > 2^256), and Step 1 retains raw x and MOD P to match Reference.sol's exact Step-1 wrap atom in bv2int; further reductions would require alternative prologue encodings or algebraic restructuring."
+}
