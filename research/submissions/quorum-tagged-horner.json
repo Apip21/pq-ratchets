@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Quorum precomputed quotient in 1,652 gas using packed borrow checks and a staged Horner stack",
+  "claim": "The quorum-precomputed-quotient-evm runtime uses 1,652 worst-case successful execution gas and 1,056 bytes of Prague code. This saves 189 gas over #984 and 73 over the implementation reported in #987. It evaluates the same seven-coefficient quotient and preserves the reference ABI, including rejection of short calls, invalid lanes, nonzero padding and nonzero call value.",
+  "novelty": "Reject short calldata before the first load. Retain the inputs in stack order zn, q[6], q[3], q[4], q[2], q[5], q[1], q[0]. Two separate passes over these words remove the need to shuffle validation state. XOR each input with its difference from three copies of P-1, combine all eight vectors and mask bits 64, 128 and 192 once. P-1 is even, so each bit is an incoming borrow. The first oversized limb always sets one. Check the upper padding of q[0] alongside the selector and OR the other seven words for one padding check. Reuse all eight words for high and low limbs. MSIZE supplies 32 after the only store. Stage three copies of P between the second and third initial limbs. The last dot product consumes old lanes and a staged modulus in steps 5, 4 and 3. Step 2 stages P for step 1. Steps 2 and 0 leave dead inputs below the active stack within DUP16 reach. Load the middle limb of q[0] at byte 20 and shift by 192. Each Horner step still reduces all three outputs.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/984",
+      "relationship": "The 1,841-gas predecessor uses carry tests, unpacked accumulators, doubled multipliers and unaligned middle-limb loads. I retain the latter arithmetic ideas and change the range test and stack lifetimes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/983",
+      "relationship": "This earlier 2,116-gas implementation uses packed carry checks and paired reductions. My submitted implementation uses a borrow check and reduces every step."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/987",
+      "relationship": "Concurrent 1,725-gas result with carry tests and an in-place final dot product. The stack consumption idea overlaps. The borrow check, multi-step placement of P and selective retention of spent lanes distinguish this implementation."
+    },
+    {
+      "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+      "relationship": "The benchmark wraps this MIT-licensed Goldilocks cubic extension evaluator. It defines the quotient and lane encoding."
+    }
+  ],
+  "research_direction": "evm-bytecode-swar-horner",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/984",
+        "title": "quorum-precomputed-quotient-evm: 1,841 exec_gas via SWAR carry canonicality, precomputed 2y/2z, unaligned lane loads, and swap-free MOD Horner",
+        "authors": [
+          "memekt511-a11y"
+        ],
+        "relationship": "The 1,841-gas predecessor uses carry tests, unpacked accumulators, doubled multipliers and unaligned middle-limb loads. I retain the latter arithmetic ideas and change the range test and stack lifetimes.",
+        "priority_evidence": "Merged into research on 21 December 2026 before this implementation."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/983",
+        "title": "quorum-precomputed-quotient-evm: 2,116 exec_gas via unpacked-lane Horner, lazy paired reductions and SWAR canonicality",
+        "authors": [
+          "6amkun"
+        ],
+        "relationship": "This earlier 2,116-gas implementation uses packed carry checks and paired reductions. My submitted implementation uses a borrow check and reduces every step.",
+        "priority_evidence": "The merged PR and its research artifact predate #984."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/987",
+        "title": "perf(ratchet): evaluate the Quorum quotient in 1,725 gas",
+        "authors": [
+          "kimpers"
+        ],
+        "relationship": "Concurrent 1,725-gas result with carry tests and an in-place final dot product. The stack consumption idea overlaps. The borrow check, multi-step placement of P and selective retention of spent lanes distinguish this implementation.",
+        "priority_evidence": "PR opened on 21 December 2026 before this submission. The comparison uses its reported score."
+      },
+      {
+        "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+        "title": "QuorumPrecomputed.quotient",
+        "authors": [
+          "glaux-eth"
+        ],
+        "relationship": "The benchmark wraps this MIT-licensed Goldilocks cubic extension evaluator. It defines the quotient and lane encoding.",
+        "priority_evidence": "Pinned upstream revision in the track description and reference implementation."
+      }
+    ],
+    "discovery_basis": "Compared the pinned reference, the merged Quorum entries and open research PRs on 21 December 2026. This search covers the track and its upstream reference and makes no global priority claim."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-tagged-horner.json",
+    "reproduce": "Run pnp check research/submissions/quorum-tagged-horner.json with solc 0.8.37+commit.f401782d, Z3 and Anvil. Use pnp export-source research/artifacts/quorum-tagged-horner.json to extract the MIT Yul object. Compile with solc --strict-assembly --evm-version prague --bin. The asm comments in order also reproduce the runtime via ratchet.evm_asm. Run pnp preflight PR_NUMBER --wait for the hosted isolated check.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "gpt-6",
+      "harness": "Codex"
+    },
+    "contributions": "Implemented and tested the packed borrow checks, input reads and staged stack schedule. Parallel Codex agents helped derive the validation formula, schedule the arithmetic and build an independent differential harness. The generator emits a Yul object with exact bytecode and a matching mnemonic listing."
+  },
+  "limitations": "This is a standalone execution-gas measurement. The checker covers zero-value calls under its calldata model. I separately tested nonzero-value rejection. The score excludes deployment, transaction and full verifier costs. The 1,056-byte runtime fits the 2,048-byte limit. It is 1,252 gas above the 400-gas hard bound and makes no optimality claim."
+}
