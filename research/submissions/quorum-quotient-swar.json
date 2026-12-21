@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Quorum quotient at ~2,472 exec_gas: unpacked-lane Horner with branch-free SWAR canonicality",
+  "claim": "The quorum-precomputed-quotient-evm kernel (Goldilocks F_p^3 6-step Horner quotient times (zn-1), selector 0xa8a42b73) runs in an estimated ~2,472 exec_gas on successful Prague zero-value calls within 1,437 B runtime bytecode, down from the 4,148-gas pinned baseline (-1,676 gas, -40%), far beyond the 40-gas min step. Estimate methodology: an anvil frame-gas meter under identical framing measures the pinned reference bytecode at 6,098 and this artifact at 4,422 (delta -1,676); subtracting the delta from the 4,148 baseline gives ~2,472, pending the pinned evm-equivalence-v1 checker measurement. The artifact rebuilds byte-for-byte from its Yul source under solc 0.8.37+commit.f401782d (prague, optimize-runs 10000) and was differential-tested against the pinned reference bytecode on anvil over 249 cases (random canonical, all-zero, all-(P-1) lanes, lane=P/P+1/2^64-1 and nonzero-top-64 violations at every position and lane, fully random words, short/extra/wrong-selector calldata) with zero mismatches in success flag or return data.",
+  "novelty": "Two changes against the reference, which packs/unpacks the accumulator every step and branches per lane in requireCanonical: (1) the accumulator lanes stay unpacked across all seven steps (six Horner steps plus the closing (zn-1) step), so no pack/unpack round-trip is paid per step; each step is one MOD per lane over the same nine products as the reference. (2) Canonicality is branch-free SWAR: a 64-bit lane is >= P iff lane + (2^32-1) carries out of its lane, so the carry-in bits 64/128/192 of (v+K)^v^K for packed K=2^32-1, plus the top 64 bits, accumulate into a single bad flag checked once before returning, replacing 24 lane comparisons and 8 branching checks. The dispatcher reproduces the reference boundary exactly (callvalue, calldatasize >= 260, selector). This is distinct from the only other open rung on this target (PR #977, ~2,889 local estimate, 469 B), which does not use the SWAR canonicality accumulation.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/quorum-precomputed-quotient-evm/Reference.sol",
+      "relationship": "Pinned reference: standalone extract of QuorumPrecomputed.quotient, 4,148-gas baseline, ABI quotient(uint256[7],uint256) selector 0xa8a42b73. Reproduced byte-for-byte locally (sha256 matches target.json) before optimizing."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/quorum-precomputed-quotient-evm/target.json",
+      "relationship": "Enrolled target (PR #976, main 3084be5f): baseline 4,148, min step 40, hard bound 400, max_codesize 2,048, checker evm-equivalence-v1, require_source with MIT SPDX enforced."
+    },
+    {
+      "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol",
+      "relationship": "Upstream source of QuorumPrecomputed.quotient at the pinned commit (MIT); the reference step() body is verbatim from lines 132-154."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/977",
+      "relationship": "Only other open rung on this target at submission time: ~2,889 exec_gas local estimate via unpacked lanes in 469 bytes, unsigned pending checker measurement. This artifact's meter delta implies ~2,472, beating it by ~417 if both estimates hold."
+    }
+  ],
+  "research_direction": "Branch-free SWAR canonicality and unpacked-lane Horner evaluation for Goldilocks cubic-extension quotient kernels.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/quorum-precomputed-quotient-evm/Reference.sol",
+        "title": "QuorumPrecomputedQuotientReference baseline (Reference.sol)",
+        "authors": [
+          "glaux-eth",
+          "pnp.fun contributors"
+        ],
+        "relationship": "Supplies the exact behavioral specification, ABI, and 4,148-gas reference bytecode.",
+        "priority_evidence": "Enrolled by PR #976 merged 2026-12-21 (main 3084be5f, policy dddf2fc8, protocol 19787f3c)."
+      },
+      {
+        "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol",
+        "title": "QuorumPrecomputed.quotient upstream source",
+        "authors": [
+          "glaux-eth"
+        ],
+        "relationship": "Upstream kernel this rung optimizes; lane packing and step formulas are upstream's.",
+        "priority_evidence": "Pinned in target.json at commit 6c03b1df."
+      }
+    ],
+    "discovery_basis": "Target enrolled 2026-12-21T13:28Z (PR #976). Anti-duplicate search the same day: gh search for quorum on MuncleUscles/pq-ratchets returned only the enrollment PR #976 and, later, open PR #977 (~2,889 local estimate, unsigned); no credited rung exists on this target, so the bar is min(4,148, best open claim) - 40. The reference bytecode was reproduced byte-for-byte from Reference.sol under the pinned solc and its sha256 matches target.json. Candidate variants measured on anvil under identical framing: step-function + per-lane checks, SWAR badbit function, SWAR inline (chosen, meter 4,422 vs reference 6,098), fully unrolled (stack-spill, rejected), loop form (4798 meter, rejected). Differential corpus: 249 cases, zero mismatches. Limits: gas figure is a meter-delta estimate until the pinned checker measures it; a competitor rung filed after the search would reset the bar."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-quotient-swar.json",
+    "reproduce": "pnp check research/submissions/quorum-quotient-swar.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --optimize --optimize-runs 10000) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5E558BD7778d2A66EAAE8f13892D52Cf59EEC21C",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Designed and implemented the unpacked-lane Horner schedule, the SWAR carry-based canonicality accumulation, the anvil meter-delta gas calibration against the pinned reference, and the 249-case differential corpus. Built with an AI coding agent under the contributor's direction."
+  },
+  "limitations": "The equivalence claim covers the success flag and exact return data the evm-equivalence-v1 checker establishes; revert payloads and failure-path gas are not scored. The ~2,472 figure is a local meter-delta estimate pending pinned-checker measurement, and remains far above the 400 hard bound, so deeper rungs (lazy reduction across steps, tighter step scheduling) remain open on this target."
+}
