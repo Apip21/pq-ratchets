@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHFalcon inverse NTT at 43,823 gas with compensated Winograd factors",
+  "claim": "The local evm-equivalence-v1 check reports 43,823 worst successful execution gas for ethfalcon-nttinv512-evm in 2,369 runtime bytes. This saves 8,787 against #959. A scalar oracle checked 247,692 calls.",
+  "novelty": "Check raw and biased high bits while transposing eight input words. Use two Gaussian integer products for the last four odd-frequency differences in the 16-point pass. The eight load weights absorb the inverse length, twist and both pass scales. Scale the six Winograd factors by 6990. One bias addition to the first weighted input supplies all four required offsets. Coefficients shifted by 128 bits cancel the lower contribution in a whole-word reduction, saving 256 high-half extractions. Push rows in reverse order in two batches, so most return directly to the middle pass. Use three overlapping writes per pair and preserve the order of the intervening reads. Set up the projection constants in the middle pass so both projections can consume them in place. Accumulate all input range flags in one word. Test it before the middle pass, so an invalid coefficient can be rejected later than in the per-batch version. Schedule the first exchange of the splitting mask together with the range accumulator. Put the projection before the input loop. Shift the bases of the two multipliers and the output pointer in the table. Carry four copies of q in each 14-word frame. Two projection constants use PC on all 32 visits. Permute the final copies to supply two store offsets with PC. Keep both projection frames on the stack and align repeated literals with PC. The annotated source includes the integer factors, row order and bounds.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/866",
+      "relationship": "Credited 58,522-gas baseline. Its four-slot transform and output layout provided a comparison for a new eight-slot first pass and four-slot second pass."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+      "relationship": "Credit for cancelling the lower contribution through additive corrections in the upper slots. Here those corrections are built into the Winograd factors of an inverse transform."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+      "relationship": "Prior 16 by 8 by 4 decomposition and overlapping output stores. This implementation changes the first transpose, lane widths, transform scalings and the shared last pass."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_NTT_falcon.sol",
+      "relationship": "Source of the reference transform, twiddle ordering and inverse scaling."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/959",
+      "relationship": "Related inverse using four input words per batch and compensation in the first pass. This implementation uses eight words per batch and introduces the correction in the Winograd middle pass."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/943",
+      "relationship": "Uses PC for a literal by widening earlier pushes. The layout search here also reorders row blocks and relocates scratch words."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/855",
+      "relationship": "Related high-bit test for unsigned 16-bit values. Here it shares the transposed input loads and uses the original word as an independent high-bit check."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/876",
+      "relationship": "Related use of lane high bits to validate canonical input. This implementation changes all three transform passes."
+    }
+  ],
+  "research_direction": "A mixed-width inverse transform with compensated Winograd factors and two stack-resident projections",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/866",
+        "title": "Carry-isolated slot range checks for the Falcon inverse NTT",
+        "authors": [
+          "githubbjj"
+        ],
+        "relationship": "Credited 58,522-gas baseline. Its four-slot transform and output layout provided a comparison for a new eight-slot first pass and four-slot second pass.",
+        "priority_evidence": "Merged into research on 2026-12-17."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/953",
+        "title": "Whole-word cancellation for the ETHFalcon forward transform",
+        "authors": [
+          "jmiehau"
+        ],
+        "relationship": "Credit for cancelling the lower contribution through additive corrections in the upper slots. Here those corrections are built into the Winograd factors of an inverse transform.",
+        "priority_evidence": "Merged into research on 2026-12-20."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/420",
+        "title": "Four-lane lazy inverse NTT with a lane-exact range check",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Prior 16 by 8 by 4 decomposition and overlapping output stores. This implementation changes the first transpose, lane widths, transform scalings and the shared last pass.",
+        "priority_evidence": "Merged into research on 2026-12-12."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_NTT_falcon.sol",
+        "title": "ETHFALCON vectorized inverse transform",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "Source of the reference transform, twiddle ordering and inverse scaling.",
+        "priority_evidence": "Pinned by baselines/ethfalcon-nttinv512-evm/Reference.sol."
+      }
+    ],
+    "discovery_basis": "Compared the pinned implementation with #420 and #866, packed ingress in #488, #855 and #876, PC alignment in #943, the forward cancellation in #953 and the related inverse proposals by jmiehau in #955 and playfaculty in #959. The contribution is the combined inverse implementation, its schedule and measured improvement."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/falcon-inverse-resident-frames.json",
+    "reproduce": "Run pnp check research/submissions/falcon-inverse-resident-frames.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/falcon-inverse-resident-frames.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethfalcon-nttinv512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethic.eth selected the project and directed the research. Gemini 4 Neon xhigh via agy ACP suggested an eight-slot first pass, split scaling, alternating-slot butterflies and the Winograd factorization. Neon also suggested interleaving the split reads with three overlapping stores per pair and factoring the common even multiplier after the sum and difference. GPT-6 in Codex factored the odd rows into Gaussian products, derived the shared bias and integer factors, adapted the cancellation from jmiehau in #953, implemented the range guard, stack schedules and layout search, and checked all 262,144 matrix entries, the slot extrema, complete outputs and exact runtime."
+  },
+  "limitations": "Fixed n = 512, q = 12289 and zero call value on Prague. Gas covers successful calls and excludes failure gas, revert data, deployment and transaction costs. Uses 2,369 of 2,378 bytes. The result is above the 12,000 hard bound. Hosted confirmation is pending."
+}
