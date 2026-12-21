@@ -1,0 +1,87 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Quorum quotient in 1,725 gas with shared carry tests and in-place Horner steps",
+  "claim": "The local evm-equivalence-v1 checker proves the same success flag and exact successful return data as the pinned reference on zero-value calls with calldata shorter than 2^32 bytes. The single successful path costs 1,725 execution gas, 116 below the 1,841-gas record and 2,423 below the reference. The runtime is 832 bytes. The Yul source includes an annotated assembler listing for its entire verbatim payload.",
+  "novelty": "Set the bit at 192 of the constant that adds 2^32-1 to each of the three lanes. All three boundary bits of (word + constant) XOR word now have the same good value. AND these results over all eight input words, then complement once and test the three bits. A separate OR still checks the high padding. This and high-aligned reads reduce the measured cost to 1,779. Each Horner step then places the two new residues and modulus underneath the three old coefficients. Consume c, b and a directly in the low component at their last use. This saves 9 gas per step, another 54 overall. Both changes are included together.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/984",
+      "relationship": "Current 1,841-gas frontier. I retain the unpacked cubic accumulator and doubled multipliers. I replace the per-word carry correction with one complement for all inputs, use high-aligned reads throughout, and consume old lanes in the last dot product."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/980",
+      "relationship": "My earlier 2,418-gas entry used overlapping loads, a packed accumulator and grouped range checks. The new proof retains the read offsets. Both the all-word marker reduction and destructive schedule were developed against the subsequent unpacked frontier."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/3084be5f2e44496aa0a8a0011482b6919e8cd0f9/baselines/quorum-precomputed-quotient-evm/Reference.sol",
+      "relationship": "Defines the fixed ABI, canonical encoding and reference result for the enrolled 4,148-gas kernel."
+    },
+    {
+      "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+      "relationship": "Source of the six-step cubic extension arithmetic and final multiplication by zn minus one."
+    }
+  ],
+  "research_direction": "Epoch 3 quorum-precomputed-quotient-evm. Reduce the cost of canonical decoding and of keeping a cubic accumulator on the EVM stack.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/984",
+        "title": "quorum-precomputed-quotient-evm: 1,841 exec_gas via SWAR carry canonicality, precomputed 2y/2z, unaligned lane loads, and swap-free MOD Horner",
+        "authors": [
+          "memekt511-a11y"
+        ],
+        "relationship": "Current 1,841-gas frontier. I retain the unpacked cubic accumulator and doubled multipliers. I replace the per-word carry correction with one complement for all inputs, use high-aligned reads throughout, and consume old lanes in the last dot product.",
+        "priority_evidence": "Merged 2026-12-21T14:45:26Z from 914fe3031a1464f1b29b5816ca08eb4722beeb3b."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/980",
+        "title": "perf(ratchet): evaluate the Quorum quotient in 2,418 gas",
+        "authors": [
+          "kimpers"
+        ],
+        "relationship": "My earlier 2,418-gas entry used overlapping loads, a packed accumulator and grouped range checks. The new proof retains the read offsets. Both the all-word marker reduction and destructive schedule were developed against the subsequent unpacked frontier.",
+        "priority_evidence": "Merged 2026-12-21T14:10:34Z from fe6f6e78f9dc43a9dbb05bbd8762c98e440b07de."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/3084be5f2e44496aa0a8a0011482b6919e8cd0f9/baselines/quorum-precomputed-quotient-evm/Reference.sol",
+        "title": "QuorumPrecomputedQuotientReference",
+        "authors": [
+          "pq-ratchets contributors"
+        ],
+        "relationship": "Defines the fixed ABI, canonical encoding and reference result for the enrolled 4,148-gas kernel.",
+        "priority_evidence": "Enrolled on main at 3084be5f2e44496aa0a8a0011482b6919e8cd0f9."
+      },
+      {
+        "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+        "title": "QuorumPrecomputed.quotient",
+        "authors": [
+          "glaux-eth/pq-stark-prover contributors"
+        ],
+        "relationship": "Source of the six-step cubic extension arithmetic and final multiplication by zn minus one.",
+        "priority_evidence": "MIT upstream at 6c03b1df0789f31151723ff8309159eeb2ab0f08."
+      }
+    ],
+    "discovery_basis": "Inspected the enrolled kernel, upstream source, credited rungs and open PRs. Rebuilt #984 and reproduced 1,841 gas against the pinned vectors. Read the native best record. Tested the new guard and load schedule separately before combining them with the in-place update."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-stream.json",
+    "reproduce": "Run pnp check research/submissions/quorum-stream.json with solc 0.8.37, Z3 5.5.0 and Anvil 1.7.1. Run pnp export-source research/artifacts/quorum-stream.json for the annotated Yul and pnp preflight PR_NUMBER --wait for isolated verification.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xe4f50527a7B3CD3e0049be1AFCd2A1182917Ad05",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "gpt-6.3-astra",
+      "harness": "Codex",
+      "effort": "persistent"
+    },
+    "contributions": "With Codex, designed the marker intersection and stack schedule, assembled the Yul runtime, verified the source and equivalence, and compared 4,916 calls with an independent polynomial calculation and expected reverts."
+  },
+  "limitations": "The benchmark measures frame execution for the standalone fixed ABI on Prague. Deployment size increases by 143 bytes from #984 and stays below the 2,048-byte cap. The result gives no optimality guarantee, end-to-end STARK gas estimate or statement about nonzero call value."
+}
