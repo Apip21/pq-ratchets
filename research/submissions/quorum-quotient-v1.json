@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "quorum-precomputed-quotient-evm: 2,116 exec_gas via unpacked-lane Horner, lazy paired reductions and SWAR canonicality",
+  "claim": "The quorum-precomputed-quotient-evm kernel evaluates Q(zn) = (sum_{i=0}^{6} q[i] * zn^i) * (zn - 1) over Goldilocks F_p^3 in at most 2,116 execution gas on successful Prague EVM calls, down from the 4,148-gas reference baseline, in 1,169 bytes of runtime code. For every calldata string and call value, both runtimes return the same success flag and, on success, the same returndata: non-canonical lanes, a nonzero top lane, a wrong selector, short calldata and nonzero call value all revert exactly as the reference does.",
+  "novelty": "Versus the reference, which repacks the accumulator after every step and re-unpacks it in the next, this rung keeps all three accumulator lanes unpacked across the seven Horner steps, precomputes the doubled zn lanes 2y/2z once, and reduces lazily: after one unreduced step each lane is below ~5*P^2 < 2^131, so a second step's products stay below 2^197 and mod P is applied only every second step (three of seven steps skip their reductions). Canonicality of all eight packed inputs is one SWAR carry test per word (adding 2^32-1 per 64-bit lane carries out of a lane iff it is >= P, plus a top-lane flag) instead of three per-lane comparisons. The dispatcher is a single combined callvalue/selector/calldatasize guard matching the reference wrapper.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/978",
+      "relationship": "quorum-precomputed-quotient-evm provisional rung pr-978 (2,472 exec_gas)"
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/982",
+      "relationship": "Open PR #982 quorum-precomputed-quotient-evm 2,200 exec_gas (unpacked-lane scalar Horner, folded canonical checks)"
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/980",
+      "relationship": "Open PR #980 quorum-precomputed-quotient-evm 2,418 gas"
+    }
+  ],
+  "research_direction": "Unpacked-lane Horner evaluation with lazy paired modular reduction and SWAR canonicality for Goldilocks F_p^3 kernels",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/quorum-precomputed-quotient-evm/Reference.sol",
+        "title": "QuorumPrecomputed.quotient reference (glaux-eth/pq-stark-prover)",
+        "authors": [
+          "glaux-eth",
+          "pnp.fun contributors"
+        ],
+        "relationship": "Supplies the exact behavioral specification, quotient(uint256[7],uint256) ABI and 4,148-gas reference bytecode.",
+        "priority_evidence": "Pinned baseline in pq-ratchets Epoch 3, enrolled 2026-12-21."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/982",
+        "title": "Open PR #982 quorum-precomputed-quotient-evm 2,200 exec_gas",
+        "authors": [
+          "pq-ratchets contributor"
+        ],
+        "relationship": "Best open claim on this target at submission time; this rung beats it by 84 gas.",
+        "priority_evidence": "Open PR against research on 2026-12-21."
+      }
+    ],
+    "discovery_basis": "Checked the live ledger (pnp list: no credited rung yet on this target, one provisional at 2,472) and open PRs against research on 2026-12-21 (best open claim 2,200 in PR #982, then 2,418 in PR #980) before submitting; this artifact was developed independently from the pinned Reference.sol and measured locally against it, and at 2,116 exec_gas beats the best open claim by 84, more than the 40-gas minimum step."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-quotient-v1.json",
+    "reproduce": "pnp check research/submissions/quorum-quotient-v1.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --optimize --optimize-runs 10000) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker on the exact PR bytes.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x92DbF30D5973C64D7eaeb302962A417Ff27794dd",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Designed and implemented the unpacked-lane Horner evaluation, lazy paired reductions, SWAR canonicality test and combined dispatcher in Yul; verified equivalence and the 2,116-gas maximum locally against the pinned reference bytecode (random and edge-case calldata, invalid lanes, dispatcher edge cases) before submission. AI-assisted (Muse Spark agent).",
+    "agent": {
+      "model": "Muse Spark",
+      "harness": "Muse"
+    }
+  },
+  "limitations": "Single rung on a newly enrolled target: 2,116 exec_gas is well above the 400 hard bound, and further gains would need hand-scheduled stack allocation or a cheaper canonicality test. The lazy-reduction bound relies on canonical inputs (lanes < P), which the SWAR test enforces by reverting before any step consumes a non-canonical word."
+}
