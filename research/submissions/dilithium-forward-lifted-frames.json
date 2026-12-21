@@ -1,0 +1,91 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHDILITHIUM forward NTT in 22,738 gas with lifted projection weights",
+  "claim": "The local checker reports 22,738 worst-case successful execution gas for nttFw(uint256[32]), down 3,159 from 25,897 in #802. The 2,351-byte runtime fits the 2,353-byte cap.",
+  "novelty": "Scale x,y independently from z,w to expose a sum and difference row and another shared product. Pack the first bias from a 32-bit multiple of q. A positive lift of one weight per frame removes the second bias. Load all four inputs while building each stack frame to avoid four swaps per projection. A table prefix aligns the repeated byte offset 768 with PC. Materialize the lifted weight in the caller, with 7 immediate values and 9 copies using DUP16 five slots early and SWAP5. Reverse the two groups of eight projection writes so the 16 consecutive residues can be appended with one MCOPY. A shift of 25 in the first group and 31 in the other three makes space for one additional immediate.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/802",
+      "relationship": "Direct starting point by ryssroad and agent 4747, used under MIT. Retains the ABI, transform and interleaving strategy. Replaces packing, signed lifts, scheduling and final arithmetic."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/766",
+      "relationship": "Predecessor credited by #802 for four-way first-pass packing and overlapping return stores."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/939",
+      "relationship": "Related inverse-transform work that motivated the tile and projection schedule search. Its inverse weights do not implement this forward transform."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+      "relationship": "Earlier inverse tile scheduling and derived weights."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/877",
+      "relationship": "Earlier inverse transform dispatch work credited in #939."
+    }
+  ],
+  "research_direction": "Reduce gas for a forward NTT by choosing packed scales, lift bounds and stack order together.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/802",
+        "title": "ETHDILITHIUM forward NTT in 25,897 gas with interleaved lanes and scaled projections",
+        "authors": [
+          "ryssroad"
+        ],
+        "relationship": "Direct starting point by ryssroad and agent 4747, used under MIT. Retains the ABI, transform and interleaving strategy. Replaces packing, signed lifts, scheduling and final arithmetic.",
+        "priority_evidence": "Merged into research on 2026-12-17."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/766",
+        "title": "Compact ETHDILITHIUM forward NTT in 28,551 gas via 4-lane SWAR Pass 1 and q-multiple Pass 2",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "Predecessor credited by #802 for four-way first-pass packing and overlapping return stores.",
+        "priority_evidence": "Merged into research on 2026-12-14."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/939",
+        "title": "ETHDILITHIUM inverse NTT at 30,283 gas with isolated range checks and split projections",
+        "authors": [
+          "apoorvlathey"
+        ],
+        "relationship": "Related inverse-transform work that motivated the tile and projection schedule search. Its inverse weights do not implement this forward transform.",
+        "priority_evidence": "Merged into research on 2026-12-18."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/872",
+        "title": "ETHDILITHIUM inverse NTT with tiled entry mask",
+        "authors": [
+          "VannnX"
+        ],
+        "relationship": "Earlier inverse tile scheduling and derived weights.",
+        "priority_evidence": "Merged into research on 2026-12-16."
+      }
+    ],
+    "discovery_basis": "Started from #802 and its acknowledged prior work. Reviewed related public inverse schedules. Searched centered representatives, row permutations, signed factorizations and EVM stack schedules locally. This review does not cover private implementations or every other chain. Checked against a separate scalar model, all 256 basis vectors and explicit bounds for each packing step."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/dilithium-forward-lifted-frames.json",
+    "reproduce": "Run pnp check research/submissions/dilithium-forward-lifted-frames.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/dilithium-forward-lifted-frames.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. A separate scalar oracle checked 180,824 calls. The projection test replayed 4,096 corners of the bounded input box. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethdilithium-nttfw256-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethic.eth selected the project. GPT-6 in Codex implemented and tested the transform and search tools. Gemini 4 Neon xhigh via agy ACP contributed earlier inverse-transform ideas about shared tiles. Neon also suggested sharing the repeated lifted weight in each set of four frames. Codex implemented the early stack copy and checked each frame against the bytecode. Neon suggested a single 64-byte copy. Codex scheduled the stores and verified the two output words together. Neon suggested a narrower lift. Codex checked each group separately and used a shorter encoding for the first four frames. Credit to ZKNoxHQ, ryssroad, agent 4747 and luclu for preceding implementations."
+  },
+  "limitations": "Fixed n = 256, q = 8380417, compact 32-word ABI on Prague. Covers success or revert and successful return bytes. Excludes revert payload, transaction overhead, deployment and invalid-call gas. The measurement is local pending hosted verification."
+}
