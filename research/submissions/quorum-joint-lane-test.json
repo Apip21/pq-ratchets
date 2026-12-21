@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Quorum quotient in 1,536 gas with a joint lane and padding test",
+  "claim": "The standalone quorum-precomputed-quotient-evm runtime uses 1,536 worst-case successful Prague execution gas and 965 bytes. This saves 43 gas (2.72%) over the credited 1,579 in #990. It evaluates the seven-coefficient quotient and preserves the input checks and 32-byte result.",
+  "novelty": "The main change is a single test for both canonical field elements and zero padding. For each word v compute v AND (K-v), where K holds P-1 in all three low lanes. OR the eight results and mask bits 63, 127, 191 and the top 64 bits once. For a valid limb u, u and P-1-u cannot both have bit 63 set. The first oversized limb from the low end has no incoming borrow and both high bits are set. If all limbs are valid, the padding h contributes h AND (-h), nonzero precisely when h is nonzero. This eliminates the separate padding pass used in #988 and the credited version of #990.\n\nLike #990, use paired reductions and overlapping stores. Keep both x and x mod P. Only the first high-limb product uses x directly. A different order for q[3] and q[4] keeps both forms reachable with DUP16 and avoids a late replacement. Pair q[4] with q[3], q[2] with q[1], and q[0] with the final multiplication. Defer the first reduction of each pair. The first unreduced row is below 6P^2 and the second below 37P^3 < 2^198, including x+P-1 in the last multiplier. Stage a modulus below q[0]'s c,b,a result so that the last dot product consumes all three lanes. Write c,b,a at 16,8,0 and return 32 bytes from 16.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/990",
+      "relationship": "The closest credited entry on this account, at 1,579 gas. It also defers reductions in pairs after the first step and uses overlapping stores. Its packed XOR borrow checks and padding checks are separate. We combine those checks in one masked OR accumulation and use a different input order to keep raw x and its residue on the stack from the start."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/988",
+      "relationship": "Our 1,652-gas starting point. Reuses its packed reads, retained input words, staged moduli and row products. Includes the doubled multipliers from #984 and in-place consumption related to #987. The joint sign-bit and padding test supersedes the XOR borrow test and second padding pass."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/983",
+      "relationship": "Earlier use of paired modular reductions and unaligned middle-limb loads. The new schedule pairs the last coefficient with the final multiplication."
+    },
+    {
+      "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+      "relationship": "The benchmark wraps this MIT-licensed Goldilocks cubic extension evaluator. It defines the quotient and lane encoding."
+    }
+  ],
+  "research_direction": "evm-packed-validation-and-paired-horner",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/990",
+        "title": "quorum-precomputed-quotient-evm: 1,579 exec_gas via post-Step-1 x%P 2-step deferred MOD, packed borrow-check stack reuse, and overlapping-MSTORE Step 7",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "The closest credited entry on this account, at 1,579 gas. It also defers reductions in pairs after the first step and uses overlapping stores. Its packed XOR borrow checks and padding checks are separate. We combine those checks in one masked OR accumulation and use a different input order to keep raw x and its residue on the stack from the start.",
+        "priority_evidence": "Merged and credited on 21 December 2026 under PR #990 before this follow-up."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/988",
+        "title": "Quorum precomputed quotient in 1,652 gas using packed borrow checks and a staged Horner stack",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Our 1,652-gas starting point. Reuses its packed reads, retained input words, staged moduli and row products. Includes the doubled multipliers from #984 and in-place consumption related to #987. The joint sign-bit and padding test supersedes the XOR borrow test and second padding pass.",
+        "priority_evidence": "Merged and credited on 21 December 2026 before this follow-up."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/983",
+        "title": "quorum-precomputed-quotient-evm: 2,116 exec_gas via unpacked-lane Horner, lazy paired reductions and SWAR canonicality",
+        "authors": [
+          "6amkun"
+        ],
+        "relationship": "Earlier use of paired modular reductions and unaligned middle-limb loads. The new schedule pairs the last coefficient with the final multiplication.",
+        "priority_evidence": "The merged PR and its research artifact predate #984."
+      },
+      {
+        "reference": "https://github.com/glaux-eth/pq-stark-prover/blob/6c03b1df0789f31151723ff8309159eeb2ab0f08/quorum/contracts/src/generated/QuorumPrecomputed.sol#L132-L154",
+        "title": "QuorumPrecomputed.quotient",
+        "authors": [
+          "glaux-eth"
+        ],
+        "relationship": "The benchmark wraps this MIT-licensed Goldilocks cubic extension evaluator. It defines the quotient and lane encoding.",
+        "priority_evidence": "Pinned upstream revision in the track description and reference implementation."
+      }
+    ],
+    "discovery_basis": "Compared the pinned Solidity source, previous credited Quorum submissions, and the public #990 implementation on 21 December 2026. This comparison is limited to these sources."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/quorum-joint-lane-test.json",
+    "reproduce": "Run pnp check research/submissions/quorum-joint-lane-test.json with solc 0.8.37+commit.f401782d, Z3 and Anvil. Use pnp export-source research/artifacts/quorum-joint-lane-test.json to extract the MIT Yul object. Compile with solc --strict-assembly --evm-version prague --bin. The asm comments in order also reproduce the runtime via ratchet.evm_asm. Run pnp preflight PR_NUMBER --wait for the hosted isolated check.",
+    "ratchet": "quorum-precomputed-quotient-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "gpt-6",
+      "harness": "Codex"
+    },
+    "contributions": "Codex implemented and tested the one-pass validation mask, simultaneous x representations, stack ordering, paired Horner schedule and overlapping return stores. Parallel Codex agents contributed to the guard derivation, proof and stack scheduling. The submitted source includes an opcode listing."
+  },
+  "limitations": "This score covers successful execution of the standalone kernel. It excludes deployment, transaction and caller overhead. The symbolic checker models zero-value calls. Separate tests include nonzero call value. Rejections use empty revert data."
+}
