@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Linear shift-add SWAR centering + borrow-free difference + gated square-sum identity for ethfalcon-normalize512-evm",
+  "claim": "The artifact reaches 46,010 exec_gas on ethfalcon-normalize512-evm (local anvil debug_traceCall gasCost sum, constant on the full path; pinned evm-equivalence-v1 checker measures the exact worst case), below the 49,476 live frontier (merged PR #999) by more than the 3,000 minimum step (required <=46,476), at 729 bytes runtime (cap 989). Technique: lanes are first masked to 14 bits, which makes every SWAR centering step carry-free lane-wise for all inputs; validity is a masked SWAR compare (lane+20479 sets bit15 iff lane>=12289) OR a high-bits mask (lane>=16384). The centered difference uses a borrow-free bias (diff lane = hashed + 16384 - s1, in [1,32767] for every masked input) and the conditional modulus subtraction is purely linear shift-add (k*12289 = k<<12 + k<<13 + k for 0/1 lane flags k), so the symbolic arithmetic contains no packed multiplication and no cross-lane borrow. Phase 1 centers 16 lanes per word and stores centered words to memory; out-of-range s1/hashed lanes revert and out-of-range s2 lanes return false before any norm work. Phase 2 evaluates sum (x-6144)^2 via x^2 - 12288x + 6144^2 with unrolled scalar squares and one combined SWAR lane-sum fold over t+t2. Verified locally against an independent Python oracle on 506 cases (exact norm boundary, invalid lanes at positions 0/14/15/16/511, value/short/wrong-selector revert, extra calldata) with 0 mismatches. Earlier revisions of this PR repeatedly exceeded hosted checker memory; this revision removes packed multiplication and cross-lane borrows from the symbolic arithmetic and gates the norm behind validity to lighten the proof.",
+  "novelty": "Compared with the reference and the credited frontier rung, this rung masks lanes to 14 bits so SWAR centering is carry/borrow-free for every input, replaces the conditional modulus subtraction with a linear shift-add identity, derives validity from the same masked words, and folds the lane sums of both centered polynomials in a single horizontal reduction. No code was copied from other submissions; only live frontier values and open PR titles were checked.",
+  "prior_art": [],
+  "research_direction": "SWAR lane-parallel EVM kernels for post-quantum signature verification",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Checked the live frontier on the research branch (49,476, merged PR #999 on 2026-12-22) and scanned open PR titles for this target; designed and measured the candidate locally with anvil and an independent oracle."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-normalize512-swar-tprime.json",
+    "reproduce": "pnp check research/submissions/ethfalcon-normalize512-swar-tprime.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague, optimizer off) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker. Locally fuzzed against an independent Python oracle on anvil: 506 cases, 0 mismatches, including exact norm boundary, invalid lanes at positions 0/14/15/16/511, value/short-calldata/wrong-selector reverts and extra calldata.",
+    "ratchet": "ethfalcon-normalize512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5003f48b85FC69C8C6338088d2a11f0De86A1E5c",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "muse-spark",
+      "harness": "muse"
+    },
+    "contributions": "Designed the 16-lane SWAR centering algorithm with linear shift-add conditional subtraction, wrote the Yul artifact, fuzz-tested equivalence against an independent Python oracle on anvil (including exact norm-boundary and invalid-lane cases), and prepared this submission with an AI coding agent (Muse Spark via Muse)."
+  },
+  "limitations": "Equivalence covers success flag and exact success returndata; revert payloads and failure-path gas are not compared. The metric is worst-case successful-path frame gas; this rung is far above the 4,000 hard bound, so further rungs remain possible."
+}
