@@ -1,0 +1,87 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ETHFalcon normalization at 49,476 gas with paired prefix and suffix windows",
+  "claim": "The 989-byte Prague runtime normalizes the full 512 coefficients in 49,476 worst-case frame gas. It saves 3,146 gas against the credited 52,622, clearing the required step of 3,000 by 146 gas. It preserves the distinction between invalid s1 or hashed (revert) and invalid s2 (false), plus the inclusive 34,034,726 bound.",
+  "novelty": "Split the packed difference at both ends. Seven odd digits occupy a product read as prefixes. Seven even digits occupy a different product read as suffixes. Their multipliers cancel every fully retained digit pair modulo q. The first suffix square consumes the same full word that is stored, removing a load. This replaces the per-digit difference masks or shifts in #855 while leaving all scalar comparisons intact. One bulk copy places the hash in memory at the calldata offsets of s2. Each iteration reuses its s2 pointer. A stack of continuations feeds the loop. Scheduling the stores, deferred sums and input order together makes 20 address or shift operands equal to their program counters.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/855",
+      "relationship": "The credited 52,622-gas implementation supplies the word-wide guards, packed difference, unaligned loads and scalar centering. This submission changes the representation and delivery of the scalar inputs."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/938",
+      "relationship": "Another approach to the same cost. The split-loop design folds a half modulus into D. Here both streams share a queue and retain the scalar comparison."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/942",
+      "relationship": "Uses biased centering for selected digits. This design leaves the centering function uniform and moves the work into the two memory products."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/954",
+      "relationship": "Uses a broadcast correction on s2. This implementation keeps s2 unchanged, reading it from both ends of overlapping windows."
+    }
+  ],
+  "research_direction": "Carry-free integer products and unaligned memory windows for packed Falcon normalization",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/855",
+        "title": "ETHFalcon normalization with packed range checks and a carry-free difference",
+        "authors": [
+          "luclu"
+        ],
+        "relationship": "The credited 52,622-gas implementation supplies the word-wide guards, packed difference, unaligned loads and scalar centering. This submission changes the representation and delivery of the scalar inputs.",
+        "priority_evidence": "Merged into research on 2026-12-17."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/938",
+        "title": "Split difference and s2 loops with folded-bias centering",
+        "authors": [
+          "dwiky22"
+        ],
+        "relationship": "Another approach to the same cost. The split-loop design folds a half modulus into D. Here both streams share a queue and retain the scalar comparison.",
+        "priority_evidence": "Public pull request opened on 2026-12-18."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/942",
+        "title": "Mixed affine-shift and conditional centering",
+        "authors": [
+          "gagbe88"
+        ],
+        "relationship": "Uses biased centering for selected digits. This design leaves the centering function uniform and moves the work into the two memory products.",
+        "priority_evidence": "Public pull request opened on 2026-12-18."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/954",
+        "title": "Packed s2 pre-centering",
+        "authors": [
+          "noyjacker"
+        ],
+        "relationship": "Uses a broadcast correction on s2. This implementation keeps s2 unchanged, reading it from both ends of overlapping windows.",
+        "priority_evidence": "Public pull request opened on 2026-12-20."
+      }
+    ],
+    "discovery_basis": "I started from the repository reference and the credited #855 implementation. I compared the open normalization proposals including #938, #942 and #954, whose stated gas figures are not the credited frontier. I tested alternate residue layouts, scheduled the word checks and varied the traversal order. The search covers the cited work and local experiments, without claiming priority over all public code or a lower bound."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/falcon-norm-paired-windows.json",
+    "reproduce": "Run pnp check research/submissions/falcon-norm-paired-windows.json with Anvil 1.7.1, Python and the pinned solver dependencies for the local diagnostic. Extract with pnp export-source research/artifacts/falcon-norm-paired-windows.json and compile with solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, without optimization. Run pnp preflight PR_NUMBER --wait for the isolated check.",
+    "ratchet": "ethfalcon-normalize512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9194eFdF03174a804f3552F4F7B7A4bB74BaDb7F",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "GPT-6",
+      "harness": "Codex",
+      "reviewer_model": "gemini-4-neon-xhigh"
+    },
+    "contributions": "kethcode used Codex for implementation, stack scheduling, differential tests and proof runs, with Gemini 4 Neon xhigh for optimization ideas including copying the hash to align the memory and calldata offsets, combining expansion with the zero read, and PC-aligned reads. The packed range checks and carry-free difference build on luclu (#855). The paired product layout, two direct endpoints, queued scalar schedule and exact bytecode are the submitted changes."
+  },
+  "limitations": "This measures one fixed ABI on Prague. The equivalence theorem covers zero-value calls, success and return data, excluding revert payloads. It does not measure transaction overhead, deployment or full Falcon verification. Moving instructions changes the PC operands, and scratch memory must preserve the zero padding and the 6144-byte high-water mark. No optimality claim is made relative to the 4,000-gas hard bound."
+}
